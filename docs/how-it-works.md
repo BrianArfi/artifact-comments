@@ -39,7 +39,7 @@ flowchart LR
 2. **Share the link.** Serve the page from Cloudflare Pages, or from the Node server: `node skills/artifact-comments/assets/server/server.mjs --static ./my-pages`.
 3. **Readers click a part and write.** They press **Comment**, point at any part (it is outlined), click, and type a name and a note. `Ctrl` + `Enter` posts.
 4. **Others reply in the thread.** Click a numbered pin to open its thread and reply at the bottom.
-5. **You read, reply and moderate.** Open the same link and use the **Comments** list, or read every thread from the terminal: `python skills/artifact-comments/scripts/comments_cli.py list --base https://my-site.pages.dev --slug my-page`. Remove spam with `delete`, and undo it with `restore`.
+5. **You read, reply and moderate.** Open the same link and use the **Comments** list, or read every thread from the terminal: `python skills/artifact-comments/scripts/comments.py list --base https://my-site.pages.dev --slug my-page`. Remove spam with `delete`, and undo it with `restore`.
 
 ## What it can do
 
@@ -67,12 +67,12 @@ flowchart LR
   subgraph Browser
     P[Your page] --- C["artifact-comments.js<br/>(UI in a Shadow DOM)"]
   end
-  C -- "GET /api/comments?slug=page" --> F["Pages Function<br/>functions/api/comments.js"]
+  C -- "GET /api/comments?slug=page" --> F["Pages Function<br/>assets/functions/api/comments.js"]
   C -- "POST /api/comments" --> F
   F -- "1 read per page view" --> S[("KV: comments:&lt;slug&gt;<br/>summary of the page")]
   F -- "1 write per comment" --> K[("KV: c:&lt;slug&gt;:&lt;id&gt;<br/>one key per comment")]
   F -- "rebuild after each post" --> S
-  O["comments_cli.py<br/>(owner)"] -- "Cloudflare API" --> K
+  O["comments.py<br/>(owner)"] -- "Cloudflare API" --> K
   O --> S
 ```
 
@@ -80,5 +80,5 @@ flowchart LR
 2. **An anchor** is saved with every comment: a CSS selector for the clicked element, the element's first 80 characters of text, its tag, and the click point as a fraction of the element's box. The text check stops a pin from landing on a different element that happens to match the same selector later.
 3. **Page state** is saved too, when the page provides an [adapter](../skills/artifact-comments/references/adapter.md): which tab, slide or screen was showing. The list uses it to bring the part back before it scrolls to it.
 4. **The server** is one of two backends with the same contract (see [API](../skills/artifact-comments/references/api.md)):
-   - `functions/api/comments.js`, a Cloudflare Pages Function. It stores each comment under its own KV key, so two people posting at the same moment can never overwrite each other. It then rebuilds a per-page summary, which is the only key a page view reads.
+   - `assets/functions/api/comments.js`, a Cloudflare Pages Function. It stores each comment under its own KV key, so two people posting at the same moment can never overwrite each other. It then rebuilds a per-page summary, which is the only key a page view reads.
    - `skills/artifact-comments/assets/server/server.mjs`, a self-hosted server for Node 22.13 or later with no npm packages. It stores comments in one SQLite file through the built-in `node:sqlite`, one transaction per post. The diagram above shows the Cloudflare path; on Node the function and KV boxes are this one file and its SQLite database.

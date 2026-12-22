@@ -5,6 +5,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
+### Added
+- `comments.py open` serves an HTML file, a folder or a running app with comments on, with no account. `--lan` for the same network, `--share` for a temporary public link.
+- The agent loop: `todo`, `reply`, `done`, `reopen`, `apply` (puts suggested words into the source), `export` and `import`.
+- `add`, `remove` and `doctor` for pages.
+- In the page: comment on selected words and suggest new ones, mark done and reopen, open/done/all filter, deep links and Copy link, file mode (Copy all, Save file, JSON), the `c` key (`data-keys="off"` turns it off), a bottom sheet on phones, dialog roles and focus handling.
+- Labels in Indonesian, Spanish, Portuguese, French, German, Japanese and Arabic (right to left).
+- A Python server, and a webhook (`--webhook`, `WEBHOOK_URL` on Cloudflare).
+- Plugin manifests, `SECURITY.md`, evals and tests.
+
+### Changed
+Old path or command, and what to use now. All are under `skills/artifact-comments/`.
+
+| Before | Now |
+| :--- | :--- |
+| `client/artifact-comments.js` | `skills/artifact-comments/assets/artifact-comments.js` |
+| `functions/api/comments.js` | `skills/artifact-comments/assets/functions/api/comments.js` |
+| `server/node/` | `skills/artifact-comments/assets/server/` |
+| `scripts/comments_cli.py` | `skills/artifact-comments/scripts/comments.py` (same commands; `comments_cli.py` is next to it) |
+| `SKILL.md` | `skills/artifact-comments/SKILL.md` |
+| `docs/api.md`, `adapter.md`, `backends.md` | `skills/artifact-comments/references/` |
+| `docs/owner-cli.md` | `skills/artifact-comments/references/owner.md` |
+| `tests/e2e_test.py --backend wrangler` | `--backend cloudflare` (the old name still works) |
+| `docker build` from the repository root | `docker build -f assets/server/Dockerfile -t artifact-comments .` inside `skills/artifact-comments` |
+
+- A page whose language is Spanish, Portuguese, French, German, Japanese or Arabic now shows labels in that language instead of English. Set `data-ac-lang="en"` to keep English. `window.ArtifactComments.strings` still overrides labels.
+- `open` accepts a write only from the page's own address, the machine's names, `--allow-host` or `--allow-origin`.
+
+### Fixed
+- The paths in SKILL.md were wrong for anyone who installed the skill as a plugin.
+- A first comment needed a Cloudflare project or a script tag and a server. `open` needs neither.
+- An agent could read comments but not answer them, close them or see what is new.
+
 ## [1.1.0] - 2026-10-04
 
 ### Added
