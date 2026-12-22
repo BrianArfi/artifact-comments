@@ -91,6 +91,14 @@ class Site:
         except ValueError:
             return False
 
+    def may_write(self, origin, host):
+        """This server's own pages and the allowed origins. Not just any IP address:
+        a web page opened by its address must not write here."""
+        netloc = origin.partition('://')[2]
+        name = host_name(netloc)
+        return '*' in self.api.origins or origin in self.api.origins or bool(netloc) and (
+            netloc.lower() == host.lower() or name in self.hosts or name in LOOPBACK)
+
     def resolve(self, relative):
         """A path under the root for a decoded URL path, or None. Never a dot file."""
         if '\0' in relative:
@@ -133,7 +141,7 @@ class Site:
     def find(self, path):
         """The file for a URL path (percent encoded), or None."""
         p = unquote(path)
-        tries = [p + 'index.html'] if p.endswith('/') else [p, p + '.html', p + '/index.html']
+        tries = [p + 'index.html'] if p.endswith('/') else [p, p + '.html']
         for t in tries:
             full = self.resolve(t)
             if full and full.is_file():
@@ -216,9 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(403, 'unknown host name. Start with --allow-host %s to accept it.' % host_name(host))
         origin = self.headers.get('Origin')
         if origin is not None and self.command not in ('GET', 'HEAD', 'OPTIONS'):
-            origins = site.api.origins
-            if '*' not in origins and origin not in origins \
-                    and not site.host_allowed(host_name(origin.partition('://')[2])):
+            if not site.may_write(origin, host):
                 return self.refuse(403, 'this origin may not write. Start with --allow-origin %s' % origin)
         path, _, query = self.path.partition('?')
         if path.startswith('/__ac/'):
@@ -245,11 +251,13 @@ class Handler(BaseHTTPRequestHandler):
         if full is None and path == '/artifact-comments.js':
             full = CLIENT_JS
         if full is None:
-            folder = None if site.file else site.resolve(unquote(path))
-            if folder and folder.is_dir():
-                if not path.endswith('/'):
-                    return self.reply(302, b'', headers=[('location', '/' + path.strip('/') + '/')])
-                return self.reply(200, self.listing(folder), TYPES['.html'])
+            folder = site.resolve(unquote(path))
+            if folder and folder.is_dir() and (not site.file or site.find(path.rstrip('/') + '/')):
+                if not path.endswith('/'):  # or the page's relative links would break
+                    return self.reply(302, b'', headers=[('location', '/' + path.strip('/') + '/'
+                                                          + ('?' + query if query else ''))])
+                if not site.file:
+                    return self.reply(200, self.listing(folder), TYPES['.html'])
             return self.reply(404, b'not found')
         kind = TYPES.get(full.suffix.lower(), 'application/octet-stream')
         if full.suffix.lower() in ('.html', '.htm'):
@@ -274,7 +282,73 @@ class Handler(BaseHTTPRequestHandler):
                 % ''.join(items)).encode('utf-8', 'replace')
 
     # ------------------------------------------------------------ a running app
+    def upgrade(self, host):
+        """A websocket to the app: send the request on, then copy bytes both ways."""
+        up = self.server.site.upstream
+        secure = up.scheme == 'https'
+        self.close_connection = True
+        try:
+            app = socket.create_connection((up.hostname, up.port or (443 if secure else 80)), 30)
+            if secure:
+                import ssl
+                app = ssl.create_default_context().wrap_socket(app, server_hostname=up.hostname)
+        except OSError:
+            return self.reply(502, b'artifact-comments: the app is not answering')
+        head = ['%s %s HTTP/1.1' % (self.command, self.path), 'Host: ' + up.netloc]
+        for name, value in self.headers.items():
+            low = name.lower()
+            if low == 'host':
+                continue
+            if low in ('origin', 'referer'):
+                value = self.upstream_address(value, host)
+            head.append('%s: %s' % (name, value))
+
+        def to_app():
+            try:
+                while True:
+                    data = self.rfile.read1(65536)
+                    if not data:
+                        break
+                    app.sendall(data)
+            except (OSError, ValueError):
+                pass
+            finally:
+                hang_up(app)
+
+        def hang_up(sock):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        with app:
+            app.settimeout(None)
+            self.connection.settimeout(None)  # a quiet socket is not a dead one
+            app.sendall(('\r\n'.join(head) + '\r\n\r\n').encode('latin-1'))
+            pump = threading.Thread(target=to_app, daemon=True)
+            pump.start()
+            try:
+                while True:
+                    data = app.recv(65536)
+                    if not data:
+                        break
+                    self.wfile.write(data)
+            except OSError:
+                pass
+            hang_up(self.connection)
+            pump.join(5)
+
+    def upstream_address(self, value, host):
+        """An Origin or Referer of this server, as the app knows itself."""
+        up = self.server.site.upstream
+        u = urlsplit(value)
+        if u.netloc.lower() != host.lower():
+            return value
+        return '%s://%s%s' % (up.scheme, up.netloc, value[len(u.scheme) + 3 + len(u.netloc):])
+
     def proxy(self, host):
+        if (self.headers.get('Upgrade') or '').lower() == 'websocket':
+            return self.upgrade(host)
         import http.client
         up = self.server.site.upstream
         upstream = '%s://%s' % (up.scheme, up.netloc)
@@ -287,9 +361,7 @@ class Handler(BaseHTTPRequestHandler):
             if low == 'accept-encoding':
                 value = ', '.join(e for e in ('gzip', 'deflate') if e in value.lower()) or 'identity'
             elif low in ('origin', 'referer'):
-                u = urlsplit(value)
-                if u.netloc.lower() == host.lower():
-                    value = upstream + value[len(u.scheme) + 3 + len(u.netloc):]
+                value = self.upstream_address(value, host)
             headers[name] = headers[name] + ', ' + value if name in headers else value
         headers['Host'] = up.netloc
         body = apilib.read_body(self, None)
@@ -300,7 +372,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             try:
                 conn.request(self.command, self.path, body=body or None, headers=headers)
+                sock = conn.sock  # getresponse may let go of it
                 answer = conn.getresponse()
+                if (answer.headers.get('content-type') or '').startswith('text/event-stream') and sock:
+                    sock.settimeout(None)  # events may be minutes apart
             except (OSError, http.client.HTTPException):
                 return self.reply(502, ('artifact-comments: the app at %s is not answering. Start it, then reload.'
                                         % upstream).encode('utf-8'))
