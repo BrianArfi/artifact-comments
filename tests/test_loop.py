@@ -116,6 +116,12 @@ def test_page_named_from_another_folder(tmp_path):
     # in its own folder no hint is needed; a sentence may end with a file name
     assert 'next: comments.py done N "what changed" (or' in run(site, 'todo', 'plan.html')
     assert run(site, 'reply', '3', 'see', 'row', 'four', 'in', 'plan.html') == 'replied to 3\n'
+    assert run(site, 'reply', '3', 'the cell in plan.html') == 'replied to 3\n'
+    assert run(site, 'reply', '3', 'see notes.md') == 'replied to 3\n'
+    s = store.Store(site / '.artifact-comments' / 'comments.db')
+    texts = [c['text'] for c in s.get('plan') if c['name'] == 'Assistant'][-3:]
+    s.close()
+    assert texts == ['see row four in plan.html', 'the cell in plan.html', 'see notes.md']
 
 
 def test_missing_page_is_said_and_changes_nothing(tmp_path):

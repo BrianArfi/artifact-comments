@@ -347,8 +347,10 @@ def numbers_of(words):
 
 def page_of(words):
     """(page, the other words): the page may stand first, or last after the quoted text."""
-    def like(word):
-        return re.search(r'\.html?\Z', word, re.I)
+    def like(word):                             # "fixed in plan.html" is a sentence, plan.html is a page
+        if re.search(r'\.(html?|md|txt)\Z', word, re.I) and Path(word).is_file():
+            return True
+        return re.search(r'\.html?\Z', word, re.I) and not re.search(r'\s', word)
     if words and like(words[0]):
         return words[0], words[1:]
     rest = numbers_of(words)[1]
