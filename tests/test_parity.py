@@ -211,7 +211,7 @@ def test_same_answers_stored_data_and_webhooks(tmp_path):
         messages = []
         for run, receiver in zip(runs, receivers):
             got = [run.norm(m) for m in receiver.wait(posted)]
-            messages.append(sorted(got, key=lambda m: m['text']))
+            messages.append(sorted(got, key=lambda m: json.dumps(m, sort_keys=True)))  # webhooks arrive in any order
         assert len(messages[0]) == posted
         assert messages[0] == messages[1] == messages[2]
         first = next(m for m in messages[0] if '#ac-$top' in m['text'])
