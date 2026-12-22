@@ -1526,6 +1526,9 @@
 					if (path[i] && path[i].tagName === 'FORM') { e.preventDefault(); path[i].requestSubmit ? path[i].requestSubmit() : path[i].onsubmit(e); break; }
 				}
 			}
+			// Focus on one of our buttons with nothing open (a pin, after Escape closed its thread): the
+			// page keeps its own keys, so an arrow still turns the slide.
+			if (!composer && !openId && !typing(e) && !/^(Enter| |Spacebar|Tab)$/.test(e.key)) return;
 			e.stopImmediatePropagation();
 			return;
 		}
@@ -1544,14 +1547,17 @@
 		}
 	}
 	function confirmDrop() { return window.confirm(T('dropAsk')); }
+	function typing(e) {
+		var t = e.composedPath ? e.composedPath()[0] : e.target;
+		return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+	}
 
 	// `c` starts a comment. Bubble phase, so the page's own handlers come first
 	// and can keep the key with preventDefault; data-keys="off" turns it off.
 	function onShortcut(e) {
 		if (e.key !== 'c' || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
 				ds.keys === 'off' || fromUi(e) || picking || composer) return;
-		var t = e.composedPath ? e.composedPath()[0] : e.target;
-		if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+		if (typing(e)) return;
 		e.preventDefault();   // or the letter lands in the field that gets the focus
 		if (!commentOnSelection()) setPicking(true);
 	}

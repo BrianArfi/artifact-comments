@@ -177,7 +177,7 @@ def make(tab, site, request):
 
     def build(html=PAGE):
         name = request.node.name.replace('_', '-').replace('[', '-').replace(']', '') + '.html'
-        (folder / name).write_text(html, encoding='utf-8', newline='\n')
+        (folder / name).write_bytes(html.encode('utf-8'))
         p = Page(tab, '%s/%s' % (base, name))
         p.path, p.base, p.slug = folder / name, base, name[:-5]
         return p.open(clear=True)
@@ -466,6 +466,22 @@ def test_c_key(make):
     assert not p.js('window.pressed')
     p.type('c')
     assert p.ui('q(".compose input.name").value') == 'c'
+
+
+def test_arrows_reach_the_page_once_a_thread_is_closed(make):
+    p = make(KEYS_PAGE)
+    p.pin('#budget', 'Is forty enough?', name='Mira')
+    p.click('.pin')
+    p.see('!q(".bubble").hidden && r.activeElement')
+    p.js('window.keys = []')
+    p.key('ArrowRight', 'ArrowRight', 39)
+    assert p.js('window.keys') == []                # the thread is open: its keys stay in it
+    p.key('Escape', 'Escape', 27)
+    p.see('q(".bubble").hidden')
+    p.key('ArrowRight', 'ArrowRight', 39)
+    p.key(' ', 'Space', 32, text=' ')
+    p.see('!q(".bubble").hidden')                   # a space still presses the pin that has the focus
+    assert p.js('window.keys') == ['ArrowRight']
 
 
 def test_c_key_off_and_on_selection(make, tab, tmp_path):

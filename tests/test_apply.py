@@ -81,7 +81,7 @@ def test_markdown_and_json(tmp_path):
     s = store.Store(tmp_path / '.artifact-comments' / 'comments.db')
     suggest(s, 'fast *and* small', 'small')
     s.close()
-    (tmp_path / 'note.md').write_text('It is fast *and*\nsmall.\n', 'utf-8', newline='\n')
+    (tmp_path / 'note.md').write_bytes(b'It is fast *and*\nsmall.\n')
     assert 'changed 1 of 1' in run(tmp_path, 'apply', 'note.md')
     assert (tmp_path / 'note.md').read_bytes() == b'It is small.\n'
     assert 'needs an .html' in run(tmp_path, 'apply', '.artifact-comments/state.json.js', code=1)

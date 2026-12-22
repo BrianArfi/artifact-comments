@@ -24,7 +24,7 @@ def old(name, text, sel, quoted, parent=None):
 
 def test_1x_page_keeps_working(tab, site):  # noqa: F811
     folder, base = site
-    (folder / 'old.html').write_text(PAGE, encoding='utf-8', newline='\n')
+    (folder / 'old.html').write_bytes(PAGE.encode('utf-8'))
 
     def post(body):
         status, _, text = request(base, 'POST', '/api/comments', body, {'Content-Type': 'application/json'})

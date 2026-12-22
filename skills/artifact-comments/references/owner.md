@@ -2,7 +2,15 @@
 
 `SKILL_DIR/scripts/comments.py` (`comments_cli.py` still works), Python 3.9 or later, standard library only. Authors delete their own comments from the page, and the owner can delete any comment from the page in owner mode (`?ac-owner=<owner key>`, see [api.md](api.md)). The command line is the place to list every page, restore from the trash and repair.
 
-**On Cloudflare** (the default, `--backend cloudflare`):
+**Comments on this computer** (made with `comments.py open`): run the command in that folder, no server and no key needed.
+
+```bash
+python SKILL_DIR/scripts/comments.py list
+python SKILL_DIR/scripts/comments.py delete --slug my-page --id mg1k2x9fa3
+python SKILL_DIR/scripts/comments.py restore --slug my-page --id mg1k2x9fa3
+```
+
+**On Cloudflare** (`--backend cloudflare`, the default in a folder with no comments of its own):
 
 ```bash
 # one page, through the public API, no credentials

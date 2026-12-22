@@ -35,6 +35,14 @@ def test_add_twice_then_remove(tmp_path):
     assert f.read_bytes() == original
 
 
+def test_the_next_step_fits_where_the_script_is(tmp_path):
+    f = tmp_path / 'plan.html'
+    f.write_text('<html><body><p>Hi</p></body></html>', encoding='utf-8')
+    away = run(tmp_path, 'add', 'plan.html', '--src', 'https://cdn.example/artifact-comments.js')
+    assert 'next: publish the page, then: comments.py doctor' in away
+    assert 'artifact-comments.js next to it, then' in run(tmp_path, 'add', 'plan.html', '--src', '/artifact-comments.js')
+
+
 def test_inline_replaces_and_keeps_data(tmp_path):
     f = tmp_path / 'p.html'
     data = '<script type="application/json" id="artifact-comments-data">{"a":1}</script>\n'

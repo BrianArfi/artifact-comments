@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `comments.py open` serves an HTML file, a folder or a running app with comments on, with no account. `--lan` for the same network, `--share` for a temporary public link.
 - The agent loop: `todo`, `reply`, `done`, `reopen`, `apply` (puts suggested words into the source), `export` and `import`.
 - `add`, `remove` and `doctor` for pages.
+- `list`, `delete` and `restore` work on the comments that `open` keeps on this computer, without a server or a key.
 - In the page: comment on selected words and suggest new ones, mark done and reopen, open/done/all filter, deep links and Copy link, file mode (Copy all, Save file, JSON), the `c` key (`data-keys="off"` turns it off), a bottom sheet on phones, dialog roles and focus handling.
 - Labels in Indonesian, Spanish, Portuguese, French, German, Japanese and Arabic (right to left).
 - A Python server, and a webhook (`--webhook`, `WEBHOOK_URL` on Cloudflare).
@@ -38,6 +39,7 @@ Old path or command, and what to use now. All are under `skills/artifact-comment
 - The paths in SKILL.md were wrong for anyone who installed the skill as a plugin.
 - A first comment needed a Cloudflare project or a script tag and a server. `open` needs neither.
 - An agent could read comments but not answer them, close them or see what is new.
+- After a thread was closed with Escape, the arrow keys no longer moved the slide or the screen of the page.
 
 ## [1.1.0] - 2026-10-04
 
