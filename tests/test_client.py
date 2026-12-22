@@ -429,3 +429,109 @@ def test_indonesian_flow(make):
     left = p.ui('[...r.querySelectorAll(".layer button, .layer .hint, .layer a")].map(n => n.textContent).join(" | ")')
     for english in ('Comment', 'Reply', 'Delete', 'Close', "What's new", 'Hide pins', 'Ctrl + Enter to'):
         assert english not in left.replace('Komentar', ''), left
+
+
+def active(p):
+    """What has the focus inside the comment UI, as 'class' or data-k."""
+    return p.ui('r.activeElement ? r.activeElement.getAttribute("data-k") || r.activeElement.className : ""')
+
+
+KEYS_PAGE = PAGE.replace('</body>', '<input id="field"><div id="edit" contenteditable="true">x</div>'
+                         '<script>window.keys = []; addEventListener("keydown", e => keys.push(e.key))</script></body>')
+
+
+def press_c(p):
+    p.key('c', 'KeyC', 67, text='c')
+
+
+def test_c_key(make):
+    p = make(KEYS_PAGE)
+    for field in ('#field', '#edit'):
+        p.js('document.querySelector("%s").focus()' % field)
+        press_c(p)
+        assert p.ui('q(".banner").hidden')
+    assert p.js('field.value') == 'c'
+    p.js('document.activeElement.blur(); window.keys = []')
+    p.key('x', 'KeyX', 88, text='x')
+    p.key('ArrowRight', 'ArrowRight', 39)
+    press_c(p)
+    p.see('!q(".banner").hidden')
+    assert p.js('window.keys') == ['x', 'ArrowRight', 'c']  # the page still gets its keys
+    p.js('btn.addEventListener("click", () => window.pressed = 1); btn.focus({preventScroll: true})')
+    p.key('Enter', 'Enter', 13, text='\r')
+    p.see('!q(".compose").hidden && q(".compose").getAttribute("role") === "dialog"')
+    assert not p.js('window.pressed')
+    p.type('c')
+    assert p.ui('q(".compose input.name").value') == 'c'
+
+
+def test_c_key_off_and_on_selection(make, tab, tmp_path):
+    p = make()
+    p.select('#budget', 'forty coins')
+    press_c(p)
+    p.see('!q(".compose").hidden && q(".compose .quote").textContent.includes("forty coins")')
+    assert p.ui('q(".compose textarea.text").value + q(".compose input.name").value') == ''
+    page = tmp_path / 'off.html'
+    page.write_text(PAGE, encoding='utf-8')
+    cli('add', page, '--inline', cwd=tmp_path)
+    text = page.read_text(encoding='utf-8')
+    page.write_text(text.replace('data-artifact-comments-client', 'data-artifact-comments-client data-keys="off"', 1),
+                    encoding='utf-8')
+    q = Page(tab, page.as_uri()).open(clear=True)
+    press_c(q)
+    assert q.ui('q(".banner").hidden')
+
+
+def test_dialogs_and_focus(make):
+    p = make()
+    p.pin('#budget', 'Is forty enough?', name='Mira')
+    assert p.ui('[q(".bubble").getAttribute("role"), q(".bubble").getAttribute("aria-label"),'
+                ' q(".pin").getAttribute("aria-label")]') == ['dialog', 'Comment thread 1', 'Comment 1']
+    p.click('.bubble .x')
+    p.click('.pin')
+    assert active(p) == 'bubble'
+    p.click('.bubble .x')
+    assert active(p).startswith('pin')
+    p.click('.fab-list')
+    assert active(p) == 'panel'
+    assert p.ui('[q(".fab-list").getAttribute("aria-expanded"), q(".panel").getAttribute("role")]') == ['true', 'dialog']
+    row = p.ui('q(".row").getAttribute("data-k")')
+    p.click('.row')
+    assert active(p) == 'bubble'
+    p.key('Escape', 'Escape', 27)
+    assert active(p) == row
+    p.click('.panel .x')
+    assert active(p) == 'fab-list'
+    assert p.ui('q(".fab-list").getAttribute("aria-expanded")') == 'false'
+
+
+def test_bubble_is_placed_before_it_shows(make):
+    p = make()
+    p.pin('#budget', 'Hello', name='Mira')
+    p.click('.bubble .x')
+    got = p.ui('(q(".pin").click(), [q(".bubble").hidden, q(".bubble").style.left, q(".bubble").style.top,'
+               ' q(".pin").getBoundingClientRect().right])')
+    assert not got[0] and got[1] and got[2]
+    assert abs(float(got[1][:-2]) - got[3]) < 40
+
+
+def test_phone_bottom_sheet(make, tab):
+    tab.size(390, 844, mobile=True)
+    p = make(PAGE.replace('<meta charset="utf-8">', '<meta charset="utf-8">'
+                          '<meta name="viewport" content="width=device-width,initial-scale=1">'))
+    p.pin('#budget', 'Small screen', name='Mira')
+    box = p.ui('(b => [b.left, Math.round(b.width), Math.round(innerHeight - b.bottom), b.height <= innerHeight * .6 + 1])'
+               '(q(".bubble").getBoundingClientRect())')
+    assert box == [0, 390, 0, True]
+    assert p.ui('getComputedStyle(q(".bubble textarea")).fontSize') == '16px'
+
+
+def test_reduced_motion_and_page_untouched(make, tab):
+    tab.media(reduced=True)
+    p = make()
+    before = p.js('[scrollY, document.documentElement.scrollHeight]')
+    p.open()
+    assert p.js('[scrollY, document.documentElement.scrollHeight]') == before == [0, before[1]]
+    p.pin('#budget', 'Calm', name='Mira')
+    assert p.ui('[...r.querySelectorAll(".layer *")].every(n => { const s = getComputedStyle(n);'
+                ' return s.animationName === "none" && /^0s/.test(s.transitionDuration); })')

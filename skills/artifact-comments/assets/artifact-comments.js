@@ -917,10 +917,36 @@
     return d;
   }
 
+  // ---------------------------------------------------------------- focus
+  function focusOn(n) { try { if (n) n.focus({ preventScroll: true }); } catch (e) {} }
+  function inside(box) { var a = root.activeElement; return !!a && box.contains(a); }
+  function focused() { return root.activeElement || document.activeElement; }
+  // Back to what opened a dialog. A panel row is rebuilt, so it is found again by its data-k.
+  function focusBack(from, other) {
+    var k = from && from.getAttribute && from.getAttribute('data-k');
+    if (k) from = panel.querySelector('[data-k="' + k + '"]');
+    var ok = from && from !== document.body && from.isConnected && from.getClientRects().length;
+    focusOn(ok ? from : other);
+  }
+  function asDialog(box, label) {
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', label);
+    box.tabIndex = -1;
+  }
+  function closePanel() {
+    var was = inside(panel);
+    panelOpen = false;
+    renderPanel();
+    if (was) focusOn(root.querySelector('.fab-list'));
+  }
+
   function renderPanel() {
     panel.hidden = !panelOpen;
+    root.querySelector('.fab-list').setAttribute('aria-expanded', String(panelOpen));
     schedule();
     if (!panelOpen) return;
+    asDialog(panel, T('comments'));
+    var had = inside(panel) && root.activeElement.getAttribute('data-k');
     var oldRows = panel.querySelector('.rows'), keep = oldRows ? oldRows.scrollTop : 0;
     panel.textContent = '';
     var head = el('div', 'panel-head');
@@ -932,7 +958,7 @@
       renderPanel(); schedule();
     });
     eye.setAttribute('data-k', 'eye');
-    var x = closeButton(T('close'), function () { panelOpen = false; renderPanel(); });
+    var x = closeButton(T('close'), closePanel);
     x.setAttribute('data-k', 'px');
     tools.appendChild(eye); tools.appendChild(x);
     head.appendChild(tools);
@@ -942,6 +968,7 @@
     if (!threads.length) {
       panel.appendChild(el('p', 'empty', T('empty')));
       panel.appendChild(panelFoot());
+      if (had) focusOn(panel);
       return;
     }
     var list = el('div', 'rows');
@@ -980,6 +1007,7 @@
       else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight)
         list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight + 4;
     }
+    if (had) focusOn(panel.querySelector('[data-k="' + had + '"]') || panel);
   }
 
   // Version line under the list, with a link to what changed.
@@ -1047,6 +1075,7 @@
     var n = bubble.querySelector('.note');
     if (note !== undefined) { n.textContent = note || ''; n.hidden = !note; }
     var msgs = bubble.querySelector('.msgs');
+    var held = inside(msgs);
     var atBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 8, keepTop = msgs.scrollTop;
     msgs.textContent = '';
     msgs.appendChild(messageNode(t.root));
@@ -1056,7 +1085,10 @@
     mb.textContent = T(done ? 'reopen' : 'markDone');
     mb.setAttribute('data-mark', done ? 'open' : 'done');
     mb.disabled = /^tmp-/.test(t.root.id);
+    asDialog(bubble, T('thread', t.n));
     bubble.hidden = false;
+    if (held) focusOn(bubble);
+    if (!bubble._placed) drawPins();   // placed before the first frame shows it
   }
 
   function nameField(form) {
@@ -1120,7 +1152,9 @@
     });
   }
 
+  var composerFrom = null, threadFrom = null;
   function openComposer(target, x, y, pick) {
+    composerFrom = focused();
     var r = target.getBoundingClientRect();
     composer = {
       anchor: {
@@ -1184,15 +1218,18 @@
       renderBubble('');
     };
     compose.appendChild(f);
+    asDialog(compose, T('newComment'));
     compose.hidden = false;
     placeNear(compose, x, y);
     (f._name.hidden ? ta : f._name).focus();
     hoverBox.style.display = 'none';
   }
   function closeComposer() {
+    var was = inside(compose);
     composer = null;
     compose.hidden = true;
     compose.textContent = '';
+    if (was) focusBack(composerFrom, addBtn);
   }
   function replyDirty() {
     var ta = bubble.querySelector('textarea');
@@ -1272,6 +1309,7 @@
       }
       node._id = id;   // read at click time: a pin outlives the temporary id of an unsaved comment
       node.textContent = String(t.n);
+      node.setAttribute('aria-label', T('pinLabel', t.n));
       node.setAttribute('data-n', String(t.n));
       node.classList.toggle('on', id === openId);
       node.classList.toggle('failed', t.root.status === 'failed');
@@ -1348,6 +1386,7 @@
   function openThread(id, jump) {
     peek.hidden = true;
     if (composer && !composerDirty()) closeComposer();
+    if (!inside(bubble)) threadFrom = focused();
     openId = id;
     bubble._placed = false;
     pausePage();
@@ -1355,12 +1394,14 @@
     if (!t) return;
     renderBubble('');
     renderPanel();
+    focusOn(bubble);
     schedule(400);
     if (!jump) return;
     locate(t.root).then(function (found) {
       if (openId !== id) return;
       if (found) {
-        try { found.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (e) { found.scrollIntoView(); }
+        try { found.scrollIntoView({ block: media('(max-width:640px)') ? 'start' : 'center', inline: 'nearest',
+          behavior: media('(prefers-reduced-motion:reduce)') ? 'instant' : 'smooth' }); } catch (e) { found.scrollIntoView(); }
         flashEl = found; flashUntil = Date.now() + 1800;
         bubble._placed = false;
         renderBubble(place(t.root).moved ? T('movedNote') : '');
@@ -1372,12 +1413,16 @@
       }
     });
   }
+  function media(q) { return !!window.matchMedia && window.matchMedia(q).matches; }
   function closeThread() {
+    var was = inside(bubble), pin = pinNodes[openId];
     openId = null;
     bubble.hidden = true;
     bubbleFor = null;
     renderPanel();
     schedule();
+    // the opener, else this thread's pin, else the list button
+    if (was) focusBack(threadFrom, pin && pin.style.display !== 'none' ? pin : root.querySelector('.fab-list'));
   }
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -1491,7 +1536,7 @@
       if (composer) { if (!composerDirty() || confirmDrop()) closeComposer(); return; }
       if (picking) { setPicking(false); return; }
       if (openId) { if (!replyDirty() || confirmDrop()) closeThread(); return; }
-      if (panelOpen) { panelOpen = false; renderPanel(); }
+      if (panelOpen) closePanel();
       return;
     }
     if (ours) {
@@ -1504,16 +1549,38 @@
       e.stopImmediatePropagation();
       return;
     }
+    // pick mode without a mouse: Enter on a focused part of the page comments on it
+    var t = e.target;
+    if (picking && !composer && e.type === 'keydown' && e.key === 'Enter' && t && t.nodeType === 1 &&
+        t !== document.body && t !== document.documentElement) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      var r = t.getBoundingClientRect();
+      openComposer(t, r.left + r.width / 2, r.top + r.height / 2);
+      return;
+    }
     if (picking && /^( |Spacebar|Arrow(Left|Right|Up|Down)|Enter|PageUp|PageDown)$/.test(e.key)) {
       e.stopImmediatePropagation();
     }
   }
   function confirmDrop() { return window.confirm(T('dropAsk')); }
 
+  // `c` starts a comment. Bubble phase, so the page's own handlers come first
+  // and can keep the key with preventDefault; data-keys="off" turns it off.
+  function onShortcut(e) {
+    if (e.key !== 'c' || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
+        ds.keys === 'off' || fromUi(e) || picking || composer) return;
+    var t = e.composedPath ? e.composedPath()[0] : e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();   // or the letter lands in the field that gets the focus
+    if (!commentOnSelection()) setPicking(true);
+  }
+
   // ---------------------------------------------------------------- wiring
   $('.fab-list').onclick = function () {
     panelOpen = !panelOpen;
     renderPanel();
+    if (panelOpen) focusOn(panel);
     if (panelOpen && Date.now() - lastFetch > 5000) refresh();
   };
   selBtn.textContent = T('comment');
@@ -1532,6 +1599,7 @@
   };
   $('.banner-x').onclick = function () { closeComposer(); setPicking(false); };
 
+  window.addEventListener('keydown', onShortcut);
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKey, true);
   window.addEventListener('keypress', onKey, true);
@@ -1615,8 +1683,8 @@
       '.banner-x{background:rgba(255,255,255,.18);border:0;border-radius:999px;padding:3px 10px;color:#fff}',
       '.kbd{font-size:11px;opacity:.8;border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:0 5px}',
       '.hover{position:fixed;display:none;border:2px solid #1c6e4f;background:rgba(28,110,79,.06);border-radius:4px;pointer-events:none}',
-      '.flash{position:fixed;display:none;border:3px solid #e0a52e;border-radius:6px;pointer-events:none;animation:ac-flash 1.8s ease-out}',
-      '@keyframes ac-flash{0%,40%{opacity:1}100%{opacity:0}}',
+      '.flash{position:fixed;display:none;border:3px solid #e0a52e;border-radius:6px;pointer-events:none;animation:ac-flash .18s ease-out}',
+      '@keyframes ac-flash{from{opacity:0}}',
       '.catcher{position:fixed;pointer-events:auto;cursor:crosshair;background:transparent}',
       '.pin{position:fixed;pointer-events:auto;width:28px;height:28px;margin:-28px 0 0 0;border-radius:14px 14px 14px 3px;border:2px solid #fff;background:#1c6e4f;color:#fff;font:700 12px/24px system-ui,sans-serif;text-align:center;padding:0;box-shadow:0 2px 8px rgba(0,0,0,.35);transition:transform .12s}',
       '.pin:hover{transform:scale(1.12);transform-origin:bottom left}',
@@ -1664,7 +1732,7 @@
       '.empty{padding:12px;margin:0;color:#57606a}',
       '.panel-foot{flex:none;padding:6px 12px;border-top:1px solid #eef0f2;color:#8c959f;font-size:11px}',
       '.foot-link{color:#1c6e4f;text-decoration:underline}.foot-link:hover{color:#145239}',
-      '.shake{animation:ac-shake .3s}',
+      '.shake{animation:ac-shake .18s}',
       '@keyframes ac-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}',
       '.filters{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid #eef0f2}',
       '.filter{border:1px solid #d0d7de;background:#fff;border-radius:999px;padding:2px 10px;font-size:12px}',
@@ -1678,6 +1746,9 @@
       '.share-actions{display:flex;flex-wrap:wrap;gap:6px}.share .primary{padding:3px 10px;font-size:12px}',
       '.copybox{position:fixed;left:-9999px;top:0;pointer-events:auto}',
       '.switch{font-size:12px;display:flex;align-items:center;gap:4px}',
+      '@media (max-width:640px){.bubble,.compose,.panel{left:0!important;right:0!important;bottom:0!important;top:auto!important;width:auto;max-height:60vh;border-radius:16px 16px 0 0}',
+      '.panel{z-index:2}.bubble{z-index:3}.compose{z-index:4;overflow:auto}input.name,textarea.text{font-size:16px}}',
+      '@media (prefers-reduced-motion:reduce){.layer *{animation:none!important;transition:none!important}}',
       '@media print{.layer{display:none}}'
     ].join('\n') + (POSITION === 'left' ? '\n.panel{right:auto;left:18px}' : '');
   }
