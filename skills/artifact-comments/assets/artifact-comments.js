@@ -73,6 +73,9 @@
   var ownerKey = takeOwnerKey();
   var filter = 'open';      // list and pins: 'open' | 'done' | 'all'
 
+  var LINK = /^#ac-([a-z0-9-]+)$/i; // a link to one comment
+  var linkId = (LINK.exec(location.hash) || [])[1] || null;
+
   // ---------------------------------------------------------------- texts
   var STR = {
     en: {
@@ -81,6 +84,7 @@
       doneText: 'Done', reopenText: 'Reopened', nameFirst: 'Write your name first.',
       suggestSwitch: 'Suggest new text', newText: 'New text', suggestText: 'Suggested a change', remove: '(delete these words)',
       placeChanged: 'place changed', movedNote: 'The page changed here. This is the closest place.',
+      copyLink: 'Copy link', copied: 'Copied.', copyFail: 'Select the text below and copy it.',
       noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open'
     },
     id: {
@@ -89,6 +93,7 @@
       doneText: 'Sudah beres', reopenText: 'Dibuka lagi', nameFirst: 'Isi nama dulu, ya.',
       suggestSwitch: 'Usul teks pengganti', newText: 'Teks baru', suggestText: 'Usul ganti teks', remove: '(hapus kata ini)',
       placeChanged: 'tempatnya berubah', movedNote: 'Bagian ini sudah berubah. Ini tempat yang paling dekat.',
+      copyLink: 'Salin link', copied: 'Sudah disalin.', copyFail: 'Blok teks di bawah, lalu salin.',
       noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres'
     }
   };
@@ -545,7 +550,7 @@
   function stateNow() {
     var s = null;
     try { s = A().state ? A().state() : null; } catch (e) {}
-    if (!s && location.hash) s = { hash: location.hash };
+    if (!s && location.hash && !LINK.test(location.hash)) s = { hash: location.hash };
     return s;
   }
   function pausePage() { try { if (A().pause) A().pause(); } catch (e) {} }
@@ -591,6 +596,36 @@
     renderPanel();
     renderBubble();
     schedule();
+    if (linkId) setTimeout(followLink, 0);
+  }
+  // Open the thread a link points at, once its comment has arrived.
+  function followLink() {
+    var t = linkId && threads.filter(function (t) {
+      return t.root.id === linkId || t.replies.some(function (r) { return r.id === linkId; });
+    })[0];
+    if (!t) return;
+    linkId = null;
+    if (!matches(t)) filter = 'all';
+    panelOpen = true;
+    openThread(t.root.id, true);
+  }
+
+  // Copy text. Where the browser refuses, show it selected so it can be copied by hand.
+  function copyText(text, note) {
+    var by = function () {
+      var ta = el('textarea', 'text copybox');
+      ta.value = text;
+      root.querySelector('.layer').appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      return ok;
+    };
+    var done = function () { note(T('copied')); };
+    var fail = function () { if (by()) done(); else note(T('copyFail'), text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fail);
+    else fail();
   }
 
   function el(tag, cls, text) {
@@ -810,6 +845,13 @@
       var mk = el('button', 'mark');
       mk.type = 'button';
       mk.onclick = function () { mark(mk.getAttribute('data-mark')); };
+      var link = el('button', 'link copy-link', T('copyLink'));
+      link.type = 'button';
+      link.onclick = function () {
+        var url = location.href.split('#')[0] + '#ac-' + openId;
+        copyText(url, function (msg, show) { renderBubble(show ? msg + ' ' + show : msg); });
+      };
+      ta0.appendChild(link);
       ta0.appendChild(mk);
       bubble.appendChild(ta0);
       bubble.appendChild(replyForm());
@@ -1324,7 +1366,11 @@
   window.addEventListener('resize', function () { schedule(120); });
   window.addEventListener('transitionend', function () { schedule(50); }, true);
   window.addEventListener('animationend', function () { schedule(50); }, true);
-  window.addEventListener('hashchange', function () { schedule(600); });
+  window.addEventListener('hashchange', function () {
+    var m = LINK.exec(location.hash);
+    if (m) { linkId = m[1]; followLink(); }
+    schedule(600);
+  });
   window.addEventListener('online', retryFailed);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && Date.now() - lastFetch > 5000) refresh();
