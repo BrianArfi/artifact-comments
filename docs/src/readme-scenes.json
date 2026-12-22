@@ -1,0 +1,18 @@
+{"scenes": [
+ {"name": "hero", "html": "hero.html", "w": 1600, "h": 800, "seconds": 7, "gif": "../hero.gif",
+  "alt": "A proposal page with numbered comment pins. The thread on pin 1 is open with Dina's suggested change, then a reply from Sam appears in the same thread."},
+ {"name": "todo", "template": "terminal", "still": "shots/todo.png",
+  "alt": "A terminal runs comments.py todo and lists three open comments, one of them a suggested text change.",
+  "data": {"title": "The agent reads the threads as text", "lines": [{"cmd": "python comments.py todo"}, {"out": "pilot: 3 open, 0 done\n1 Tab: Proposal | CHANGE \"We drop the tour\" -> \"No product tour\" |\n  Dina: Suggested a change (Sam: Agreed. The tour is what people skip.)\n2 Tab: Proposal | at <button> \"Start the pilot\" |\n  Sam: Say what happens after the click.\n3 Tab: Proposal | at <p> \"Pick a template\" |\n  Maya: Which template is the default?\nnext: comments.py done N \"what changed\" (or reply N \"text\")"}]}},
+ {"name": "demo", "template": "tour", "gif": "../demo.gif",
+  "alt": "Dina selects the words We drop the tour and suggests No product tour. The list shows three comments. The agent runs comments.py todo, then comments.py apply, which changes the words on the page and marks that thread done.",
+  "data": {"title": "Suggest, read, apply", "each": 3, "shots": [
+   {"image": "shots/suggest.png", "caption": "Select words and suggest a change"},
+   {"image": "shots/list.png", "caption": "Every comment in one list"},
+   {"image": "shots/todo.png", "caption": "The agent runs comments.py todo"},
+   {"image": "shots/done.png", "caption": "comments.py apply changes the words, thread done"}]}},
+ {"name": "social", "template": "social", "still": "../social.png",
+  "alt": "artifact-comments: get feedback pinned to the exact spot on the HTML pages you share.",
+  "data": {"title": "artifact-comments", "line": "Pin comments to the exact spot on any HTML page.",
+           "repo": "github.com/BrianArfi/artifact-comments", "image": "shots/thread-reply.png"}}
+]}
