@@ -3,7 +3,7 @@
 File mode is one HTML file that anybody can open, comment on and send back.
 The client writes these formats. `comments.py add --inline` and `comments.py import` read and write them.
 
-Status: this is the contract. The tools that use it are not built yet.
+`add --inline` makes such a file. The reader saves it (or copies the text) and sends it back; `import FILE` reads either.
 
 ## The inlined client
 
