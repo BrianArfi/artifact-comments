@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Owner tools for artifact-comments. Python 3.8+, standard library only.
+# python-ok: public skill, runs on strangers' machines with no build step; plugin directories reject binaries
+"""Owner tools for artifact-comments. Python 3.9+, standard library only.
 
   list    [--slug S ...] [--base URL]   read comments as threads, with replies
   delete  --slug S --id ID              remove a comment (and its replies), into the trash
@@ -12,7 +13,7 @@
 
 Two backends, picked with --backend:
 
-  cloudflare (default)  the Pages Function in functions/api/comments.js.
+  cloudflare (default)  the Pages Function in assets/functions/api/comments.js.
       Reading one page through --base needs nothing: it calls the public GET.
       Everything else talks to the Cloudflare API and needs credentials, taken
       from --creds <file.json> ({"api_token", "account_id", "kv_namespace_id"})
@@ -21,7 +22,7 @@ Two backends, picked with --backend:
       Token permissions: Account > Workers KV Storage > Edit, plus
       Account > Cloudflare Pages > Edit for `setup`.
 
-  node  the self-hosted server in server/node/server.mjs. Pass --base (the
+  node  the self-hosted server in assets/server/server.mjs. Pass --base (the
       server URL) and --token (or ARTIFACT_COMMENTS_TOKEN): list, delete and
       restore go through its owner endpoints. `list --base --slug` without a
       token reads through the public GET, as on Cloudflare.
@@ -145,7 +146,7 @@ def creds(args):
 
 
 class NodeAdmin:
-    """The owner endpoints of server/node/server.mjs."""
+    """The owner endpoints of assets/server/server.mjs."""
 
     def __init__(self, base, token):
         self.base, self.token = base.rstrip('/'), token
@@ -390,10 +391,10 @@ def cmd_setup(args):
     return 0
 
 
-def main():
-    ap = argparse.ArgumentParser(description='Owner tools for artifact-comments',
+def main(argv=None, prog=None):
+    ap = argparse.ArgumentParser(prog=prog, description='Owner tools for artifact-comments',
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
-    ap.add_argument('--backend', choices=('cloudflare', 'node'), default='cloudflare',
+    ap.add_argument('--backend', choices=('cloudflare', 'node', 'python'), default='cloudflare',
                     help='which server holds the comments (default: cloudflare)')
     ap.add_argument('--creds', help='cloudflare: JSON file with api_token, account_id, kv_namespace_id')
     ap.add_argument('--namespace-id', default=None, help='cloudflare: KV namespace id')
@@ -434,7 +435,9 @@ def main():
     p.add_argument('--project', required=True)
     p.set_defaults(func=cmd_setup)
 
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.backend == 'python':
+        a.backend = 'node'  # the Python server has the same owner endpoints
     check_backend(a)
     return a.func(a)
 

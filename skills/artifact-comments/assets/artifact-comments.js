@@ -31,7 +31,7 @@
   window.__artifactCommentsLoaded = true;
 
   // ---------------------------------------------------------------- config
-  var VERSION = '1.1.0';    // keep in step with CHANGELOG.md and server/node/package.json
+  var VERSION = '2.0.0';    // keep in step with VERSION, CHANGELOG.md and assets/server/package.json
   var script = document.currentScript || {};
   var ds = script.dataset || {};
   function A() { return window.ArtifactComments || {}; } // read late: a page may register after us

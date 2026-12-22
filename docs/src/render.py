@@ -74,7 +74,7 @@ class Server:
         self.base = f'http://127.0.0.1:{self.port}'
         extra = ['--token', self.token] if self.token else []
         self.proc = subprocess.Popen(
-            ['node', str(ROOT / 'server/node/server.mjs'), '--port', str(self.port),
+            ['node', str(ROOT / 'skills/artifact-comments/assets/server/server.mjs'), '--port', str(self.port),
              '--db', os.path.join(self.tmp, 'c.db'), '--static', str(SRC)] + extra,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
@@ -307,7 +307,7 @@ async def owner(pw, srv, token):
     webm = next(vid.glob('*.webm'))
     # Part 2: the owner CLI against the same server. Real commands, real output.
     env = dict(os.environ, ARTIFACT_COMMENTS_TOKEN=token, PYTHONIOENCODING='utf-8')
-    cli = [sys.executable, str(ROOT / 'scripts/comments_cli.py'), '--backend', 'node', '--base', srv.base]
+    cli = [sys.executable, str(ROOT / 'skills/artifact-comments/scripts/comments_cli.py'), '--backend', 'node', '--base', srv.base]
 
     def run(*args):
         return subprocess.run(cli + list(args), env=env, capture_output=True, text=True, encoding='utf-8', check=True).stdout

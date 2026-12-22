@@ -28,7 +28,8 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SKILL = os.path.dirname(HERE)
+REPO = os.path.dirname(HERE)
+SKILL = os.path.join(REPO, 'skills', 'artifact-comments')
 
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -78,11 +79,11 @@ class Server:
         site = os.path.join(self.dir, 'site')
         os.makedirs(os.path.join(self.dir, 'functions', 'api'))
         os.makedirs(site)
-        shutil.copyfile(os.path.join(SKILL, 'functions', 'api', 'comments.js'),
+        shutil.copyfile(os.path.join(SKILL, 'assets', 'functions', 'api', 'comments.js'),
                         os.path.join(self.dir, 'functions', 'api', 'comments.js'))
-        shutil.copyfile(os.path.join(SKILL, 'client', 'artifact-comments.js'),
+        shutil.copyfile(os.path.join(SKILL, 'assets', 'artifact-comments.js'),
                         os.path.join(site, 'artifact-comments.js'))
-        shutil.copyfile(os.path.join(SKILL, 'examples', 'demo.html'), os.path.join(site, 'demo.html'))
+        shutil.copyfile(os.path.join(REPO, 'examples', 'demo.html'), os.path.join(site, 'demo.html'))
         for slug, path in self.pages.items():
             with open(path, encoding='utf-8') as fh:
                 html = inject(fh.read(), slug)
@@ -109,7 +110,7 @@ class Server:
                 sys.exit('node not found: install Node.js 22.13 or later')
             os.makedirs(os.path.join(self.dir, 'state'))
             cmd = [node, '--no-warnings=ExperimentalWarning',
-                   os.path.join(SKILL, 'server', 'node', 'server.mjs'),
+                   os.path.join(SKILL, 'assets', 'server', 'server.mjs'),
                    '--port', str(self.port), '--host', '127.0.0.1',
                    '--db', os.path.join(self.dir, 'state', 'comments.db'),
                    '--static', site, '--allow-origin', self.allow_origin, '--token', self.token]

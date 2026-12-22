@@ -1,6 +1,6 @@
 # API, data model and storage
 
-[Back to the README](../README.md)
+[Back to the README](../../../README.md)
 
 ## API
 

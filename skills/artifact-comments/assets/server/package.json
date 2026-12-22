@@ -1,6 +1,6 @@
 {
   "name": "artifact-comments-server",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Self-hosted backend for artifact-comments: one file, Node's built-in SQLite, no dependencies.",
   "license": "Apache-2.0",
   "private": true,
@@ -11,6 +11,6 @@
   },
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server.mjs",
-    "demo": "node --no-warnings=ExperimentalWarning server.mjs --static ../../examples"
+    "demo": "node --no-warnings=ExperimentalWarning server.mjs --static ../../../../examples"
   }
 }

@@ -1,6 +1,6 @@
 # Backends: Cloudflare, Node, Docker
 
-[Back to the README](../README.md)
+[Back to the README](../../../README.md)
 
 ## Choose your backend
 
@@ -9,7 +9,7 @@ The client talks to one URL, set with `data-api` (default `/api/comments`). Both
 | | Cloudflare Pages + KV | Self-hosted Node + SQLite | Docker |
 | :--- | :--- | :--- | :--- |
 | Best for | Pages you already deploy on Cloudflare Pages | Any server or laptop, pages on any host | A container platform |
-| You run | Nothing: the function runs on Cloudflare | `node server/node/server.mjs` | The image from `server/node/Dockerfile` |
+| You run | Nothing: the function runs on Cloudflare | `node skills/artifact-comments/assets/server/server.mjs` | The image from `skills/artifact-comments/assets/server/Dockerfile` |
 | Storage | Workers KV, one key per comment | One SQLite file | One SQLite file in the `/data` volume |
 | Cost | Free plan covers about 500 comments a day | Your server | Your server |
 | Consistency | Eventual, up to about 60 seconds between regions | Immediate | Immediate |
@@ -26,7 +26,7 @@ You need a Cloudflare account and a Pages project that serves your HTML.
 your-site/                        <- the directory you deploy
   artifact-comments.js            <- from client/
   my-page.html
-functions/api/comments.js         <- from functions/api/, next to (not inside) your-site
+functions/api/comments.js         <- from assets/functions/api/, next to (not inside) your-site
 ```
 
 `functions/` sits in the directory you run `wrangler pages deploy` from.
@@ -48,7 +48,7 @@ functions/api/comments.js         <- from functions/api/, next to (not inside) y
 
 ```bash
 export CF_API_TOKEN=...  CF_ACCOUNT_ID=...
-python scripts/comments_cli.py --namespace-title my-site-comments setup --project my-pages-project
+python skills/artifact-comments/scripts/comments_cli.py --namespace-title my-site-comments setup --project my-pages-project
 ```
 
 This creates the KV namespace if it does not exist and binds it to the project as `COMMENTS`, for production and preview. It keeps any other KV bindings the project already has.
@@ -59,10 +59,10 @@ This creates the KV namespace if it does not exist and binds it to the project a
 
 ### Self-hosted Node + SQLite
 
-`server/node/server.mjs` serves the same API from one file. It needs Node 22.13 or later and nothing from npm.
+`skills/artifact-comments/assets/server/server.mjs` serves the same API from one file. It needs Node 22.13 or later and nothing from npm.
 
 ```bash
-node server/node/server.mjs --static examples      # then open http://127.0.0.1:8787/demo
+node skills/artifact-comments/assets/server/server.mjs --static examples      # then open http://127.0.0.1:8787/demo
 ```
 
 | Flag | Default | Meaning |
@@ -74,7 +74,7 @@ node server/node/server.mjs --static examples      # then open http://127.0.0.1:
 | `--allow-origin O` | none | Let pages on origin `O` call the API through CORS. Repeat it, give a comma list, or `*`. `ALLOWED_ORIGINS` works too |
 | `--token T` | none | Turn on the owner endpoints. `ARTIFACT_COMMENTS_TOKEN` works too |
 
-Node prints an `ExperimentalWarning` for `node:sqlite`. `npm start` in `server/node/` passes `--no-warnings=ExperimentalWarning`, and `npm run demo` starts the server on the example page.
+Node prints an `ExperimentalWarning` for `node:sqlite`. `npm start` in `assets/server/` passes `--no-warnings=ExperimentalWarning`, and `npm run demo` starts the server on the example page.
 
 When the pages live on another host, run the server with `--allow-origin https://your.site` and point each page at it:
 
@@ -91,14 +91,14 @@ When the pages live on another host, run the server with `--allow-origin https:/
 | `POST /api/comments/admin/delete {slug, id}` | Soft delete a comment and its replies. They stay in the file, marked deleted |
 | `POST /api/comments/admin/restore {slug, id}` | Undo that delete, with the replies |
 
-`comments_cli.py --backend node` calls these for you (see [Owner CLI](owner-cli.md)).
+`comments_cli.py --backend node` calls these for you (see [Owner CLI](owner.md)).
 
 ### Docker
 
 Build from the repository root, so the client script is in the image:
 
 ```bash
-docker build -f server/node/Dockerfile -t artifact-comments .
+docker build -f skills/artifact-comments/assets/server/Dockerfile -t artifact-comments skills/artifact-comments
 docker run -p 8787:8787 -v ac-data:/data -e ARTIFACT_COMMENTS_TOKEN=change-me artifact-comments
 ```
 

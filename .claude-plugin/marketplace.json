@@ -1,0 +1,19 @@
+{
+  "name": "artifact-comments",
+  "owner": {
+    "name": "Brian Arfi",
+    "url": "https://brianarfi.com"
+  },
+  "metadata": {
+    "description": "Shared pinned comments on any HTML page or running web app, with a command line loop so an agent can read, reply, apply text suggestions and mark threads done.",
+    "version": "2.0.0"
+  },
+  "plugins": [
+    {
+      "name": "artifact-comments",
+      "source": "./",
+      "version": "2.0.0",
+      "description": "Shared pinned comments on any HTML page or running web app, with a command line loop so an agent can read, reply, apply text suggestions and mark threads done."
+    }
+  ]
+}

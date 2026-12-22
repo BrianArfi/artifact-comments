@@ -44,7 +44,7 @@ The faster AI builds the page, the more of this you get. artifact-comments adds 
 | "The top left one" and nobody knows which part | Each comment is a numbered pin on the exact spot that was clicked |
 | Your reply reaches one reviewer | Replies sit under the comment, for everyone who opens the link |
 | Reviewers are asked to create an account | Reviewers type a name once |
-| A comment about slide 7 lands on slide 1 | The list brings back the right tab, slide or screen ([adapter](docs/adapter.md)) |
+| A comment about slide 7 lands on slide 1 | The list brings back the right tab, slide or screen ([adapter](skills/artifact-comments/references/adapter.md)) |
 | Feedback sits in someone else's tool | Comments stay in your KV namespace or SQLite file |
 
 ![Illustration of before and after. Left, "Before": a team chat with Dina's and Maya's scribbled screenshots, Sam asking "which button? the top left one?" and you promising to copy a DM reply later. A slider wipes across to "After": the same proposal page with three numbered pins and an open thread under the first one. The page on the right is a real screenshot of the client](docs/before-after.gif)
@@ -69,7 +69,7 @@ A real session on the Node server: Dina pins a question to the title, Sam switch
 
 The owner side, also real: Dina adds a comment in the browser, then the owner CLI lists every thread on the page from the same server and deletes a spam post. The terminal text is the CLI's actual output from that run.
 
-![A real run. In the browser, Dina presses Comment, clicks the intro paragraph and posts "Can we lead with the time saved?" as pin 3, next to Maya's and a spam post's pins. Then a terminal runs python scripts/comments_cli.py --backend node --base (the local server) list, which prints the three threads with who, where, the quoted part and each id, and then delete on the spam post, which prints "deleted 1 comment(s) from onboarding: Cheap followers, visit my site"](docs/owner-demo.gif)
+![A real run. In the browser, Dina presses Comment, clicks the intro paragraph and posts "Can we lead with the time saved?" as pin 3, next to Maya's and a spam post's pins. Then a terminal runs python skills/artifact-comments/scripts/comments_cli.py --backend node --base (the local server) list, which prints the three threads with who, where, the quoted part and each id, and then delete on the spam post, which prints "deleted 1 comment(s) from onboarding: Cheap followers, visit my site"](docs/owner-demo.gif)
 
 ## Quick start
 
@@ -78,7 +78,7 @@ You need Node 22.13 or later. Nothing is installed from npm.
 ```bash
 git clone https://github.com/BrianArfi/artifact-comments
 cd artifact-comments
-node server/node/server.mjs --static examples
+node skills/artifact-comments/assets/server/server.mjs --static examples
 ```
 
 Open <http://127.0.0.1:8787/demo>, press **Comment** at the bottom right, and click anything. To use it on your own pages, add this line before `</body>` and point `--static` at their folder:
@@ -87,13 +87,13 @@ Open <http://127.0.0.1:8787/demo>, press **Comment** at the bottom right, and cl
 <script src="/artifact-comments.js" data-slug="my-page" defer></script>
 ```
 
-For Cloudflare Pages or Docker, see [Backends](docs/backends.md).
+For Cloudflare Pages or Docker, see [Backends](skills/artifact-comments/references/backends.md).
 
 ## Example
 
 ![A thread pinned on a paragraph: Dina asks a question and Sam replies under it](docs/thread.png)
 
-Dina pins a question on a paragraph. Sam replies. Everyone who opens the link sees the thread, and you read the whole round from the terminal with the [owner CLI](docs/owner-cli.md) (Python 3.8 or later): `python scripts/comments_cli.py list --base http://127.0.0.1:8787 --slug my-page`.
+Dina pins a question on a paragraph. Sam replies. Everyone who opens the link sees the thread, and you read the whole round from the terminal with the [owner CLI](skills/artifact-comments/references/owner.md) (Python 3.8 or later): `python skills/artifact-comments/scripts/comments_cli.py list --base http://127.0.0.1:8787 --slug my-page`.
 
 <details>
 <summary><b>Script options</b></summary>
@@ -127,7 +127,7 @@ The same keys (`slug`, `api`, `position`, `changelog`) can also be set on `windo
 - **Text only.** All comment content is rendered as text, never as HTML.
 - **Owner endpoints** on the Node server are off until a token is set, need `Authorization: Bearer <token>`, and never send CORS headers.
 - **CORS is opt-in** on both backends. Unset, only same-origin pages can post.
-- Caps: 1,000 comments per page, 8 KB per request, and the field limits in the [API](docs/api.md).
+- Caps: 1,000 comments per page, 8 KB per request, and the field limits in the [API](skills/artifact-comments/references/api.md).
 - **No export or import yet.** Comments cannot be moved between backends. The server sets `id` and `at` on every post, so re-posting records would not keep them.
 - **The keyboard shield has one gap.** A page listener registered on `window` in the capture phase before this script loads still sees the keys. That setup is rare.
 - It needs Shadow DOM and `fetch`.
@@ -138,10 +138,10 @@ The same keys (`slug`, `api`, `position`, `changelog`) can also be set on `windo
 <summary><b>Files</b></summary>
 
 ```
-client/artifact-comments.js      the browser script
+skills/artifact-comments/assets/artifact-comments.js      the browser script
 functions/api/comments.js        the Cloudflare Pages Function
-server/node/server.mjs           the self-hosted Node server (plus package.json, Dockerfile)
-scripts/comments_cli.py          list, delete, restore, repair, setup
+skills/artifact-comments/assets/server/server.mjs           the self-hosted Node server (plus package.json, Dockerfile)
+skills/artifact-comments/scripts/comments_cli.py          list, delete, restore, repair, setup
 examples/demo.html               a page with an adapter
 tests/e2e_test.py                end-to-end tests, on either backend
 docs/                            reference guides, GIFs and screenshots
@@ -156,10 +156,10 @@ SKILL.md                         instructions for Claude Code
 ## Documentation
 
 - [How it works](docs/how-it-works.md): the review loop, every feature, screenshots and the architecture.
-- [Backends](docs/backends.md): Cloudflare Pages + KV, self-hosted Node + SQLite, and Docker, with setup steps and server flags.
-- [The adapter](docs/adapter.md): make tabs, slide decks and walkthroughs bring back the right view for each comment.
-- [Owner CLI](docs/owner-cli.md): list, delete, restore and repair comments.
-- [API, data model and storage](docs/api.md): the HTTP contract both backends implement.
+- [Backends](skills/artifact-comments/references/backends.md): Cloudflare Pages + KV, self-hosted Node + SQLite, and Docker, with setup steps and server flags.
+- [The adapter](skills/artifact-comments/references/adapter.md): make tabs, slide decks and walkthroughs bring back the right view for each comment.
+- [Owner CLI](skills/artifact-comments/references/owner.md): list, delete, restore and repair comments.
+- [API, data model and storage](skills/artifact-comments/references/api.md): the HTTP contract both backends implement.
 - [How it compares](docs/comparison.md): against Pastel, Markup.io, Hypothesis and Vercel preview comments.
 - [Testing](docs/testing.md): the end-to-end suite on either backend.
 
@@ -177,16 +177,16 @@ No. It adds one host element to `<html>` and draws inside its Shadow DOM. Your D
 Each comment saves a CSS selector for the clicked element and the start of its text. If the selector no longer matches, the pin looks for an element of the same tag with the same text. If neither is found, no pin is drawn, but the thread stays in the Comments list.
 
 **Does it work on a slide deck, a single-page app or a prototype?**
-Yes. Without an adapter, pins still land on the right element when it is on screen. Add the [adapter](docs/adapter.md) so the list can bring back the right slide, tab or screen.
+Yes. Without an adapter, pins still land on the right element when it is on screen. Add the [adapter](skills/artifact-comments/references/adapter.md) so the list can bring back the right slide, tab or screen.
 
 **Can I host the pages somewhere else, like GitHub Pages?**
-Yes. Point `data-api` at your comments server and allow the page's origin on the server: `--allow-origin` on Node, `ALLOWED_ORIGINS` on Cloudflare. CORS is off until you set it. See [Backends](docs/backends.md).
+Yes. Point `data-api` at your comments server and allow the page's origin on the server: `--allow-origin` on Node, `ALLOWED_ORIGINS` on Cloudflare. CORS is off until you set it. See [Backends](skills/artifact-comments/references/backends.md).
 
 **What if a reviewer's connection drops?**
 The comment stays on screen as "Not sent" with a Retry button. It survives a reload and is sent again when the browser is back online.
 
 **Can a reader delete or edit a comment?**
-A reader can delete their own comments, from the browser they posted them in. Nobody can edit. The owner can delete any comment, in the page with owner mode or with the [owner CLI](docs/owner-cli.md). Deletes are soft on both backends and can be undone with `restore`.
+A reader can delete their own comments, from the browser they posted them in. Nobody can edit. The owner can delete any comment, in the page with owner mode or with the [owner CLI](skills/artifact-comments/references/owner.md). Deletes are soft on both backends and can be undone with `restore`.
 
 **What does it cost, and where does my data go?**
 The code is free under Apache-2.0. On Cloudflare, the free Workers plan covers roughly 500 comments a day across all pages; on Node, it costs whatever your server costs. The comments stay in your own KV namespace or SQLite file. Nothing is sent anywhere else.
@@ -202,8 +202,8 @@ Issues and pull requests are welcome.
 - Run `python tests/e2e_test.py --backend both` (see [Testing](docs/testing.md)) before you open a pull request. Every check must pass.
 - Keep it dependency-free: no npm packages in the client or the servers, standard library only in the CLI.
 - Keep `functions/api/comments.js` one self-contained file. Publishers copy it on its own.
-- A behaviour change on one backend needs the same change on the other, so the [API](docs/api.md) stays one contract.
-- A release bumps the version in three places together: `VERSION` in `client/artifact-comments.js`, `server/node/package.json`, and a new section in `CHANGELOG.md`.
+- A behaviour change on one backend needs the same change on the other, so the [API](skills/artifact-comments/references/api.md) stays one contract.
+- A release bumps the version in three places together: `VERSION` in `skills/artifact-comments/assets/artifact-comments.js`, `skills/artifact-comments/assets/server/package.json`, and a new section in `CHANGELOG.md`.
 
 ## License
 

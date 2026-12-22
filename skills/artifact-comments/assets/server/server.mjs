@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // artifact-comments: self-hosted server. Node 22.13 or later, no npm packages.
 //
-//   node server.mjs --static ../../examples            # try it: http://127.0.0.1:8787/demo
+//   node server.mjs --static ../../../../examples            # try it: http://127.0.0.1:8787/demo
 //   node server.mjs --port 8787 --db comments.db --static ./site \
 //        --allow-origin https://docs.example.com --token "$ARTIFACT_COMMENTS_TOKEN"
 //
@@ -40,7 +40,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CLIENT_JS = path.resolve(HERE, '..', '..', 'client', 'artifact-comments.js');
+const CLIENT_JS = path.resolve(HERE, '..', 'artifact-comments.js');
 
 // ---------------------------------------------------------------- contract
 // Keep this block identical in meaning to functions/api/comments.js.

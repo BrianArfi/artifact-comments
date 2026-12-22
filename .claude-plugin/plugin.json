@@ -1,0 +1,19 @@
+{
+  "name": "artifact-comments",
+  "version": "2.0.0",
+  "description": "Shared pinned comments on any HTML page or running web app, with a command line loop so an agent can read, reply, apply text suggestions and mark threads done.",
+  "author": {
+    "name": "Brian Arfi",
+    "url": "https://brianarfi.com"
+  },
+  "homepage": "https://brianarfi.com/skills/artifact-comments",
+  "repository": "https://github.com/BrianArfi/artifact-comments",
+  "license": "Apache-2.0",
+  "keywords": [
+    "comments",
+    "review",
+    "feedback",
+    "prototype",
+    "html"
+  ]
+}

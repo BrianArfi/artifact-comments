@@ -36,10 +36,10 @@ flowchart LR
    <script src="/artifact-comments.js" data-slug="my-page" defer></script>
    ```
 
-2. **Share the link.** Serve the page from Cloudflare Pages, or from the Node server: `node server/node/server.mjs --static ./my-pages`.
+2. **Share the link.** Serve the page from Cloudflare Pages, or from the Node server: `node skills/artifact-comments/assets/server/server.mjs --static ./my-pages`.
 3. **Readers click a part and write.** They press **Comment**, point at any part (it is outlined), click, and type a name and a note. `Ctrl` + `Enter` posts.
 4. **Others reply in the thread.** Click a numbered pin to open its thread and reply at the bottom.
-5. **You read, reply and moderate.** Open the same link and use the **Comments** list, or read every thread from the terminal: `python scripts/comments_cli.py list --base https://my-site.pages.dev --slug my-page`. Remove spam with `delete`, and undo it with `restore`.
+5. **You read, reply and moderate.** Open the same link and use the **Comments** list, or read every thread from the terminal: `python skills/artifact-comments/scripts/comments_cli.py list --base https://my-site.pages.dev --slug my-page`. Remove spam with `delete`, and undo it with `restore`.
 
 ## What it can do
 
@@ -51,8 +51,8 @@ flowchart LR
 | **No accounts.** A reader types a name once, and the browser remembers it | Getting feedback from clients, bosses and outside reviewers |
 | **Safe on live pages.** The picking click never reaches the page, and neither do keys typed into a comment. `Esc` backs out one step at a time. **Hide pins** gives a clean view for presenting | Comments on decks and prototypes that react to clicks, arrows and the space bar |
 | **Nothing lost.** A failed or offline post stays on screen as "Not sent" with Retry, survives a reload, and resends when the connection comes back | Reviewers on a train or a weak office network |
-| **Pages with state.** A small [adapter](adapter.md) lets tabs, slide decks and walkthroughs restore the right view for each comment | Prototypes, walkthroughs and decks where one spot shows different content |
-| **Your backend, your data.** Cloudflare Pages + Workers KV, or one Node file on SQLite, with the same API and client. A Python [owner CLI](owner-cli.md) lists, deletes and restores comments | Keeping review data in your own account or on your own server |
+| **Pages with state.** A small [adapter](../skills/artifact-comments/references/adapter.md) lets tabs, slide decks and walkthroughs restore the right view for each comment | Prototypes, walkthroughs and decks where one spot shows different content |
+| **Your backend, your data.** Cloudflare Pages + Workers KV, or one Node file on SQLite, with the same API and client. A Python [owner CLI](../skills/artifact-comments/references/owner.md) lists, deletes and restores comments | Keeping review data in your own account or on your own server |
 
 The UI draws inside a Shadow DOM, so your CSS cannot break it and it cannot break your CSS. There is no build step and no npm package: one browser script, one server file.
 
@@ -76,9 +76,9 @@ flowchart LR
   O --> S
 ```
 
-1. **The client** (`client/artifact-comments.js`, no dependencies) draws everything inside a Shadow DOM attached to `<html>`. The page's CSS cannot restyle it, and it never changes the page's own DOM.
+1. **The client** (`skills/artifact-comments/assets/artifact-comments.js`, no dependencies) draws everything inside a Shadow DOM attached to `<html>`. The page's CSS cannot restyle it, and it never changes the page's own DOM.
 2. **An anchor** is saved with every comment: a CSS selector for the clicked element, the element's first 80 characters of text, its tag, and the click point as a fraction of the element's box. The text check stops a pin from landing on a different element that happens to match the same selector later.
-3. **Page state** is saved too, when the page provides an [adapter](adapter.md): which tab, slide or screen was showing. The list uses it to bring the part back before it scrolls to it.
-4. **The server** is one of two backends with the same contract (see [API](api.md)):
+3. **Page state** is saved too, when the page provides an [adapter](../skills/artifact-comments/references/adapter.md): which tab, slide or screen was showing. The list uses it to bring the part back before it scrolls to it.
+4. **The server** is one of two backends with the same contract (see [API](../skills/artifact-comments/references/api.md)):
    - `functions/api/comments.js`, a Cloudflare Pages Function. It stores each comment under its own KV key, so two people posting at the same moment can never overwrite each other. It then rebuilds a per-page summary, which is the only key a page view reads.
-   - `server/node/server.mjs`, a self-hosted server for Node 22.13 or later with no npm packages. It stores comments in one SQLite file through the built-in `node:sqlite`, one transaction per post. The diagram above shows the Cloudflare path; on Node the function and KV boxes are this one file and its SQLite database.
+   - `skills/artifact-comments/assets/server/server.mjs`, a self-hosted server for Node 22.13 or later with no npm packages. It stores comments in one SQLite file through the built-in `node:sqlite`, one transaction per post. The diagram above shows the Cloudflare path; on Node the function and KV boxes are this one file and its SQLite database.

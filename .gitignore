@@ -8,3 +8,5 @@ state/
 *.db-shm
 *.log
 .DS_Store
+.artifact-comments/
+.pytest_cache/
