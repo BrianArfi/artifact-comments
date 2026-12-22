@@ -71,6 +71,29 @@
   var keys = loadJson(KEYS_KEY, {});
   var gone = {};            // id -> time deleted here; hidden until a stale read catches up
   var ownerKey = takeOwnerKey();
+  var filter = 'open';      // list and pins: 'open' | 'done' | 'all'
+
+  // ---------------------------------------------------------------- texts
+  var STR = {
+    en: {
+      comments: 'Comments', comment: 'Comment', cancel: 'Cancel', close: 'Close', reply: 'Reply', post: 'Post',
+      open: 'Open', done: 'Done', all: 'All', markDone: 'Mark as done', reopen: 'Reopen',
+      doneText: 'Done', reopenText: 'Reopened', nameFirst: 'Write your name first.',
+      noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open'
+    },
+    id: {
+      comments: 'Komentar', comment: 'Komentari', cancel: 'Batal', close: 'Tutup', reply: 'Balas', post: 'Kirim',
+      open: 'Belum beres', done: 'Beres', all: 'Semua', markDone: 'Tandai beres', reopen: 'Buka lagi',
+      doneText: 'Sudah beres', reopenText: 'Dibuka lagi', nameFirst: 'Isi nama dulu, ya.',
+      noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres'
+    }
+  };
+  var LANG = 'en';
+  function T(k, n) {
+    var own = A().strings || {};
+    var s = own[k] != null ? own[k] : STR[LANG][k] != null ? STR[LANG][k] : STR.en[k];
+    return n == null ? s : String(s).replace('{n}', n);
+  }
 
   function loadJson(k, d) {
     try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : d; } catch (e) { return d; }
@@ -110,6 +133,7 @@
       anchor: { sel: a.sel || c.sel || '', text: a.text || '', tag: a.tag || '',
                 fx: num(a.fx, 0.5), fy: num(a.fy, 0.5) },
       state: c.state || (c.flow ? { flow: c.flow } : null),
+      mark: c.mark === 'done' || c.mark === 'open' ? c.mark : null,
       status: c.status || null
     };
   }
@@ -144,6 +168,15 @@
     });
     threads = roots;
   }
+  // The last mark in a thread is its state.
+  function isDone(t) {
+    for (var i = t.replies.length - 1; i >= 0; i--) if (t.replies[i].mark) return t.replies[i].mark === 'done';
+    return false;
+  }
+  function matches(t) { return filter === 'all' || isDone(t) === (filter === 'done'); }
+  function openCount() { return threads.filter(function (t) { return !isDone(t); }).length; }
+  // Pins of done threads stay hidden unless the filter shows them or the thread is open.
+  function pinShown(t) { return !isDone(t) || (panelOpen && filter !== 'open') || t.root.id === openId; }
   function threadById(id) {
     for (var i = 0; i < threads.length; i++) if (threads[i].root.id === id) return threads[i];
     return null;
@@ -184,6 +217,7 @@
     changed();
     var body = { slug: SLUG, parent: c.parent, name: c.name, text: c.text,
                  where: c.where, anchor: c.anchor, state: c.state };
+    if (c.mark) body.mark = c.mark;
     return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' },
                         body: JSON.stringify(body) })
       .then(function (r) {
@@ -410,7 +444,8 @@
   // ---------------------------------------------------------------- render
   function changed() {
     rebuildThreads();
-    countEl.textContent = threads.length;
+    countEl.textContent = openCount();
+    countEl.title = T('openCount', openCount());
     if (openId && !threadById(openId)) openId = null;
     renderPanel();
     renderBubble();
@@ -472,8 +507,43 @@
     return m;
   }
 
+  function filterBar() {
+    var bar = el('div', 'filters');
+    bar.setAttribute('role', 'group');
+    var open = openCount();
+    [['open', open], ['done', threads.length - open], ['all', threads.length]].forEach(function (f) {
+      var b = el('button', 'filter', T(f[0]) + ' ' + f[1]);
+      b.type = 'button';
+      b.setAttribute('data-f', f[0]);
+      b.setAttribute('data-k', 'f-' + f[0]);
+      b.setAttribute('aria-pressed', String(filter === f[0]));
+      b.onclick = function () { filter = f[0]; renderPanel(); schedule(); };
+      bar.appendChild(b);
+    });
+    return bar;
+  }
+
+  // Mark a thread done or open again: an ordinary reply with one more field.
+  function mark(value) {
+    var f = bubble.querySelector('form.reply'), ta = f.querySelector('textarea');
+    var name = f._name.value.trim();
+    if (!name) { askName(f); renderBubble(T('nameFirst')); return; }
+    setName(name);
+    var said = ta.value.trim(), label = T(value === 'done' ? 'doneText' : 'reopenText');
+    queue({ parent: openId, name: name, mark: value, text: (said ? label + ': ' + said : label).slice(0, 1000) });
+    ta.value = '';
+    syncNameFields();
+    renderBubble('');
+  }
+  function askName(f) {
+    f._name.hidden = false;
+    f.querySelector('.as').hidden = true;
+    f._name.focus();
+  }
+
   function renderPanel() {
     panel.hidden = !panelOpen;
+    schedule();
     if (!panelOpen) return;
     var oldRows = panel.querySelector('.rows'), keep = oldRows ? oldRows.scrollTop : 0;
     panel.textContent = '';
@@ -493,6 +563,7 @@
     tools.appendChild(eye); tools.appendChild(x);
     head.appendChild(tools);
     panel.appendChild(head);
+    if (threads.length) panel.appendChild(filterBar());
     if (!threads.length) {
       panel.appendChild(el('p', 'empty',
         'No comments yet. Press Comment, click any part of the page, and write. ' +
@@ -501,8 +572,11 @@
       return;
     }
     var list = el('div', 'rows');
-    threads.forEach(function (t) {
-      var row = el('button', 'row' + (t.root.id === openId ? ' on' : ''));
+    var shown = threads.filter(matches);
+    if (!shown.length) list.appendChild(el('p', 'empty', T(filter === 'done' ? 'noneDone' : 'noneOpen')));
+    shown.forEach(function (t) {
+      var row = el('button', 'row' + (t.root.id === openId ? ' on' : '') + (isDone(t) ? ' is-done' : ''));
+      row.setAttribute('data-k', 'row-' + t.root.id);
       row.type = 'button';
       var top = el('div', 'row-head');
       top.appendChild(el('span', 'num', String(t.n)));
@@ -514,6 +588,7 @@
       tx.dir = 'auto';
       row.appendChild(tx);
       var foot = [];
+      if (isDone(t)) foot.push('✓ ' + T('done'));
       if (t.replies.length) foot.push(t.replies.length + (t.replies.length === 1 ? ' reply' : ' replies'));
       if (t.root.status === 'failed' || t.replies.some(function (r) { return r.status === 'failed'; }))
         foot.push('not sent');
@@ -578,6 +653,12 @@
       bubble.appendChild(nt);
       bubble.appendChild(el('div', 'quote'));
       bubble.appendChild(el('div', 'msgs'));
+      var ta0 = el('div', 'thread-tools');
+      var mk = el('button', 'mark');
+      mk.type = 'button';
+      mk.onclick = function () { mark(mk.getAttribute('data-mark')); };
+      ta0.appendChild(mk);
+      bubble.appendChild(ta0);
       bubble.appendChild(replyForm());
     }
     bubble.querySelector('.num').textContent = String(t.n);
@@ -594,6 +675,10 @@
     msgs.appendChild(messageNode(t.root));
     t.replies.forEach(function (r) { msgs.appendChild(messageNode(r)); });
     msgs.scrollTop = atBottom ? msgs.scrollHeight : keepTop;
+    var done = isDone(t), mb = bubble.querySelector('.mark');
+    mb.textContent = T(done ? 'reopen' : 'markDone');
+    mb.setAttribute('data-mark', done ? 'open' : 'done');
+    mb.disabled = /^tmp-/.test(t.root.id);
     bubble.hidden = false;
   }
 
@@ -637,7 +722,7 @@
     f.onsubmit = function (e) {
       e.preventDefault();
       var name = f._name.value.trim(), text = ta.value.trim();
-      if (!name) { f._name.hidden = false; f._name.parentNode.querySelector('.as').hidden = true; f._name.focus(); return; }
+      if (!name) { askName(f); return; }
       if (!text) { ta.focus(); return; }
       setName(name);
       queue({ parent: openId, name: name, text: text });
@@ -778,7 +863,7 @@
   function drawPinsNow() {
     var seen = {};
     threads.forEach(function (t) {
-      var id = t.root.id, p = pinsHidden ? null : pointOf(t.root.anchor, anchorEl(t.root));
+      var id = t.root.id, p = pinsHidden || !pinShown(t) ? null : pointOf(t.root.anchor, anchorEl(t.root));
       var node = pinNodes[id];
       if (!p) { if (node) node.style.display = 'none'; return; }
       if (!node) {
@@ -794,6 +879,7 @@
       node.setAttribute('data-n', String(t.n));
       node.classList.toggle('on', id === openId);
       node.classList.toggle('failed', t.root.status === 'failed');
+      node.classList.toggle('is-done', isDone(t));
       node.style.display = '';
       node.style.left = Math.round(p.x) + 'px';
       node.style.top = Math.round(p.y) + 'px';
@@ -1159,6 +1245,12 @@
       '.foot-link{color:#1c6e4f;text-decoration:underline}.foot-link:hover{color:#145239}',
       '.shake{animation:ac-shake .3s}',
       '@keyframes ac-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}',
+      '.filters{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid #eef0f2}',
+      '.filter{border:1px solid #d0d7de;background:#fff;border-radius:999px;padding:2px 10px;font-size:12px}',
+      '.filter[aria-pressed=true]{background:#1c6e4f;border-color:#1c6e4f;color:#fff}',
+      '.thread-tools{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}',
+      '.mark{border:1px solid #d0d7de;background:#fff;border-radius:8px;padding:3px 10px;font-size:12px}.mark:hover{background:#f6f8fa}',
+      '.pin.is-done{background:#57606a}',
       '@media print{.layer{display:none}}'
     ].join('\n') + (POSITION === 'left' ? '\n.panel{right:auto;left:18px}' : '');
   }
