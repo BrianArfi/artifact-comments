@@ -94,7 +94,19 @@
       unsavedNote: 'This browser cannot keep comments. Copy or save them before you close the page.',
       copyAll: 'Copy all', saveFile: 'Save file', saveData: 'Save data (JSON)',
       sumHead: 'Comments on {n}', on: ', on ', change: 'change', to: 'to',
-      noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open'
+      noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open',
+      allComments: 'All comments', addTitle: 'Comment on a part of the page', pick: 'Click any part of the page to comment',
+      sending: 'Sending…', waiting: 'Waiting for the comment above to save…', notSent: 'Not sent. ', unsent: 'not sent',
+      retry: 'Retry', discard: 'Discard', del: 'Delete', delOwner: 'Delete (page owner)', delOwn: 'Delete your comment',
+      delAsk: 'Delete this comment?', delAsk1: 'Delete this comment and its 1 reply?', delAskN: 'Delete this comment and its {n} replies?',
+      notDeleted: 'Not deleted: ', dropUnsent: 'Discard this unsent comment?', dropAsk: 'Discard this comment?',
+      showPins: 'Show pins', hidePins: 'Hide pins', reply1: '1 reply', replyN: '{n} replies',
+      empty: 'No comments yet. Press Comment, click any part of the page, and write. Everyone who opens this page sees it, and can reply.',
+      whatsNew: "What's new", ownerMode: 'Owner mode', exit: 'exit', closeEsc: 'Close (Esc)', cancelEsc: 'Cancel (Esc)',
+      gonePart: 'This part is not on the page any more, or the page changed since. The comment is below.',
+      yourName: 'Your name', as: 'as', changeName: 'change', replyHint: 'Ctrl + Enter to send', postHint: 'Ctrl + Enter to post',
+      newComment: 'New comment', write: 'Write a comment', thread: 'Comment thread {n}', pinLabel: 'Comment {n}',
+      justNow: 'just now', mAgo: '{n}m ago', hAgo: '{n}h ago', dAgo: '{n}d ago'
     },
     id: {
       comments: 'Komentar', comment: 'Komentari', cancel: 'Batal', close: 'Tutup', reply: 'Balas', post: 'Kirim',
@@ -108,10 +120,23 @@
       unsavedNote: 'Browser ini tidak bisa menyimpan komentar. Salin atau simpan dulu sebelum halaman ditutup.',
       copyAll: 'Salin semua', saveFile: 'Simpan file', saveData: 'Simpan data (JSON)',
       sumHead: 'Komentar di {n}', on: ', di bagian ', change: 'ganti', to: 'jadi',
-      noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres'
+      noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres',
+      allComments: 'Semua komentar', addTitle: 'Komentari bagian tertentu di halaman', pick: 'Klik bagian halaman yang mau dikomentari',
+      sending: 'Mengirim…', waiting: 'Menunggu komentar di atasnya tersimpan…', notSent: 'Belum terkirim. ', unsent: 'belum terkirim',
+      retry: 'Coba lagi', discard: 'Buang', del: 'Hapus', delOwner: 'Hapus (sebagai pemilik halaman)', delOwn: 'Hapus komentarmu',
+      delAsk: 'Hapus komentar ini?', delAsk1: 'Hapus komentar ini beserta 1 balasannya?', delAskN: 'Hapus komentar ini beserta {n} balasannya?',
+      notDeleted: 'Gagal dihapus: ', dropUnsent: 'Buang komentar yang belum terkirim ini?', dropAsk: 'Buang komentar yang sedang ditulis?',
+      showPins: 'Tampilkan pin', hidePins: 'Sembunyikan pin', reply1: '1 balasan', replyN: '{n} balasan',
+      empty: 'Belum ada komentar. Tekan Komentari, klik bagian halaman yang dimaksud, lalu tulis. Semua yang membuka halaman ini bisa membaca dan membalas.',
+      whatsNew: 'Yang baru', ownerMode: 'Mode pemilik', exit: 'keluar', closeEsc: 'Tutup (Esc)', cancelEsc: 'Batal (Esc)',
+      gonePart: 'Bagian ini sudah tidak ada di halaman, atau halamannya sudah berubah. Komentarnya ada di bawah.',
+      yourName: 'Nama kamu', as: 'sebagai', changeName: 'ganti', replyHint: 'Ctrl + Enter untuk kirim', postHint: 'Ctrl + Enter untuk kirim',
+      newComment: 'Komentar baru', write: 'Tulis komentar', thread: 'Percakapan komentar {n}', pinLabel: 'Komentar {n}',
+      justNow: 'baru saja', mAgo: '{n} mnt lalu', hAgo: '{n} jam lalu', dAgo: '{n} hari lalu'
     }
   };
-  var LANG = 'en';
+  // data-ac-lang on the script tag, else <html lang>, else the browser. Indonesian or English.
+  var LANG = /^(id|in)\b/i.test(ds.acLang || document.documentElement.lang || navigator.language || '') ? 'id' : 'en';
   function T(k, n) {
     var own = A().strings || {};
     var s = own[k] != null ? own[k] : STR[LANG][k] != null ? STR[LANG][k] : STR.en[k];
@@ -419,7 +444,7 @@
   function canDelete(c) { return !/^tmp-/.test(c.id) && !!(ownerKey || keys[c.id]); }
   function remove(c) {
     var t = !c.parent && threadById(c.id), n = t ? t.replies.length : 0;
-    if (!window.confirm(n ? 'Delete this comment and its ' + n + (n === 1 ? ' reply?' : ' replies?') : 'Delete this comment?')) return;
+    if (!window.confirm(T(n ? n === 1 ? 'delAsk1' : 'delAskN' : 'delAsk', n))) return;
     if (FILE) {
       removed[c.id] = 1;
       local = local.filter(function (r) { return r.id !== c.id && r.parent !== c.id; });
@@ -444,11 +469,11 @@
         changed();
       })
       .catch(function (err) {
-        renderBubble('Not deleted: ' + String(err && err.message || err));
+        renderBubble(T('notDeleted') + String(err && err.message || err));
       });
   }
   function discard(c) {
-    if (!window.confirm('Discard this unsent comment?')) return;
+    if (!window.confirm(T('dropUnsent'))) return;
     pending = pending.filter(function (p) { return p.id !== c.id && p.parent !== c.id; });
     savePending();
     if (openId === c.id) closeThread();
@@ -721,11 +746,11 @@
     '  <div class="flash"></div>' +
     '  <aside class="panel" hidden></aside>' +
     '  <div class="fab ' + (POSITION === 'left' ? 'left' : 'right') + '">' +
-    '    <button class="fab-list" type="button" title="All comments">' + ICON_CHAT + '<span>Comments</span><b class="count">0</b></button>' +
-    '    <button class="fab-add" type="button" title="Comment on a part of the page">' + ICON_PLUS + '<span>Comment</span></button>' +
+    '    <button class="fab-list" type="button">' + ICON_CHAT + '<span></span><b class="count">0</b></button>' +
+    '    <button class="fab-add" type="button">' + ICON_PLUS + '<span></span></button>' +
     '  </div>' +
-    '  <div class="banner" hidden>Click any part of the page to comment' +
-    '    <button class="banner-x" type="button">Cancel</button><span class="kbd">Esc</span></div>' +
+    '  <div class="banner" role="status" hidden><span></span>' +
+    '    <button class="banner-x" type="button"></button><span class="kbd">Esc</span></div>' +
     '  <div class="bubble" hidden></div>' +
     '  <div class="compose" hidden></div>' +
     '  <div class="peek" hidden></div>' +
@@ -735,6 +760,13 @@
   var pinsEl = $('.pins'), hoverBox = $('.hover'), flashBox = $('.flash'), banner = $('.banner'),
       bubble = $('.bubble'), compose = $('.compose'), panel = $('.panel'), peek = $('.peek'),
       catchers = $('.catchers'), countEl = $('.count'), addBtn = $('.fab-add'), selBtn = $('.selbtn');
+
+  $('.fab-list span').textContent = T('comments');
+  $('.fab-add span').textContent = T('comment');
+  $('.banner span').textContent = T('pick');
+  $('.banner-x').textContent = T('cancel');
+  $('.fab-list').title = T('allComments');
+  $('.fab-add').title = T('addTitle') + ' (C)';
 
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
@@ -791,29 +823,28 @@
   function ago(iso) {
     var s = (Date.now() - Date.parse(iso)) / 1000;
     if (!isFinite(s)) return '';
-    if (s < 45) return 'just now';
-    if (s < 3600) return Math.round(s / 60) + 'm ago';
-    if (s < 86400) return Math.round(s / 3600) + 'h ago';
-    if (s < 604800) return Math.round(s / 86400) + 'd ago';
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    if (s < 45) return T('justNow');
+    if (s < 3600) return T('mAgo', Math.round(s / 60));
+    if (s < 86400) return T('hAgo', Math.round(s / 3600));
+    if (s < 604800) return T('dAgo', Math.round(s / 86400));
+    return new Date(iso).toLocaleDateString(LANG === 'id' ? 'id-ID' : 'en', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function count(n) { return T(n === 1 ? 'reply1' : 'replyN', n); }
+  function button(cls, text, run) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    if (run) b.onclick = run;
+    return b;
   }
   function statusLine(c) {
-    if (c.status === 'sending') return el('div', 'status', 'Sending…');
-    if (c.status === 'waiting') return el('div', 'status', 'Waiting for the comment above to save…');
-    if (c.status === 'failed') {
-      var s = el('div', 'status failed', 'Not sent. ');
-      var b = el('button', 'link', 'Retry');
-      b.type = 'button';
-      b.onclick = function (e) { e.stopPropagation(); send(c); };
-      s.appendChild(b);
-      s.appendChild(document.createTextNode(' · '));
-      var d = el('button', 'link', 'Discard');
-      d.type = 'button';
-      d.onclick = function (e) { e.stopPropagation(); discard(c); };
-      s.appendChild(d);
-      return s;
-    }
-    return null;
+    if (c.status === 'sending') return el('div', 'status', T('sending'));
+    if (c.status === 'waiting') return el('div', 'status', T('waiting'));
+    if (c.status !== 'failed') return null;
+    var s = el('div', 'status failed', T('notSent'));
+    s.appendChild(button('link', T('retry'), function (e) { e.stopPropagation(); send(c); }));
+    s.appendChild(document.createTextNode(' · '));
+    s.appendChild(button('link', T('discard'), function (e) { e.stopPropagation(); discard(c); }));
+    return s;
   }
   function messageNode(c) {
     var m = el('div', 'msg');
@@ -822,10 +853,8 @@
     h.appendChild(el('b', 'who', c.name));
     h.appendChild(el('span', 'when', ago(c.at)));
     if (canDelete(c)) {
-      var del = el('button', 'del', 'Delete');
-      del.type = 'button';
-      del.title = ownerKey && !keys[c.id] ? 'Delete (page owner)' : 'Delete your comment';
-      del.onclick = function (e) { e.stopPropagation(); remove(c); };
+      var del = button('del', T('del'), function (e) { e.stopPropagation(); remove(c); });
+      del.title = T(ownerKey && !keys[c.id] ? 'delOwner' : 'delOwn');
       h.appendChild(del);
     }
     m.appendChild(h);
@@ -872,6 +901,13 @@
     f._name.focus();
   }
 
+  function closeButton(label, run) {
+    var x = button('x', '×', run);
+    x.title = label;
+    x.setAttribute('aria-label', label);
+    return x;
+  }
+
   function suggestNode(s) {
     var d = el('div', 'sug');
     d.dir = 'auto';
@@ -888,27 +924,23 @@
     var oldRows = panel.querySelector('.rows'), keep = oldRows ? oldRows.scrollTop : 0;
     panel.textContent = '';
     var head = el('div', 'panel-head');
-    head.appendChild(el('b', null, 'Comments (' + threads.length + ')'));
+    head.appendChild(el('b', null, T('comments') + ' (' + threads.length + ')'));
     var tools = el('div', 'panel-tools');
-    var eye = el('button', 'link', pinsHidden ? 'Show pins' : 'Hide pins');
-    eye.type = 'button';
-    eye.onclick = function () {
+    var eye = button('link', T(pinsHidden ? 'showPins' : 'hidePins'), function () {
       pinsHidden = !pinsHidden;
       try { localStorage.setItem(PINS_KEY, pinsHidden ? '1' : '0'); } catch (e) {}
       renderPanel(); schedule();
-    };
-    var x = el('button', 'x', '×');
-    x.type = 'button'; x.title = 'Close';
-    x.onclick = function () { panelOpen = false; renderPanel(); };
+    });
+    eye.setAttribute('data-k', 'eye');
+    var x = closeButton(T('close'), function () { panelOpen = false; renderPanel(); });
+    x.setAttribute('data-k', 'px');
     tools.appendChild(eye); tools.appendChild(x);
     head.appendChild(tools);
     panel.appendChild(head);
     if (FILE || offline || unsaved) panel.appendChild(shareBox());
     if (threads.length) panel.appendChild(filterBar());
     if (!threads.length) {
-      panel.appendChild(el('p', 'empty',
-        'No comments yet. Press Comment, click any part of the page, and write. ' +
-        'Everyone who opens this page sees it, and can reply.'));
+      panel.appendChild(el('p', 'empty', T('empty')));
       panel.appendChild(panelFoot());
       return;
     }
@@ -932,9 +964,9 @@
       var foot = [];
       if (place(t.root).moved) foot.push(T('placeChanged'));
       if (isDone(t)) foot.push('✓ ' + T('done'));
-      if (t.replies.length) foot.push(t.replies.length + (t.replies.length === 1 ? ' reply' : ' replies'));
+      if (t.replies.length) foot.push(count(t.replies.length));
       if (t.root.status === 'failed' || t.replies.some(function (r) { return r.status === 'failed'; }))
-        foot.push('not sent');
+        foot.push(T('unsent'));
       if (foot.length) row.appendChild(el('div', 'meta', foot.join(' · ')));
       row.onclick = function () { openThread(t.root.id, true); };
       list.appendChild(row);
@@ -955,21 +987,18 @@
     var f = el('div', 'panel-foot');
     f.appendChild(el('span', 'ver', 'artifact-comments v' + VERSION));
     f.appendChild(document.createTextNode(' · '));
-    var a = el('a', 'foot-link', "What's new");
+    var a = el('a', 'foot-link', T('whatsNew'));
     a.href = CHANGELOG;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     f.appendChild(a);
     if (ownerKey) {
-      f.appendChild(document.createTextNode(' · Owner mode '));
-      var off = el('button', 'link', 'exit');
-      off.type = 'button';
-      off.onclick = function () {
+      f.appendChild(document.createTextNode(' · ' + T('ownerMode') + ' '));
+      f.appendChild(button('link', T('exit'), function () {
         ownerKey = '';
         try { localStorage.removeItem(OWNER_KEY); } catch (e) {}
         changed();
-      };
-      f.appendChild(off);
+      }));
     }
     return f;
   }
@@ -986,10 +1015,7 @@
       var head = el('div', 'bubble-head');
       head.appendChild(el('span', 'num'));
       head.appendChild(el('span', 'where'));
-      var x = el('button', 'x', '×');
-      x.type = 'button'; x.title = 'Close (Esc)';
-      x.onclick = closeThread;
-      head.appendChild(x);
+      head.appendChild(closeButton(T('closeEsc'), closeThread));
       bubble.appendChild(head);
       var nt = el('div', 'note');
       nt.hidden = true;
@@ -1037,17 +1063,16 @@
     var saved = getName();
     var wrap = el('div', 'name-wrap');
     var input = el('input', 'name');
-    input.placeholder = 'Your name';
+    input.placeholder = T('yourName');
+    input.setAttribute('aria-label', T('yourName'));
     input.maxLength = 60;
     input.value = saved;
     input.autocomplete = 'name';
     var as = el('div', 'as');
-    as.appendChild(document.createTextNode('as '));
+    as.appendChild(document.createTextNode(T('as') + ' '));
     var who = el('b', null, saved);
     as.appendChild(who);
-    var change = el('button', 'link', 'change');
-    change.type = 'button';
-    change.onclick = function () { as.hidden = true; input.hidden = false; input.focus(); input.select(); };
+    var change = button('link', T('changeName'), function () { as.hidden = true; input.hidden = false; input.focus(); input.select(); });
     as.appendChild(document.createTextNode(' · '));
     as.appendChild(change);
     input.hidden = !!saved;
@@ -1062,11 +1087,12 @@
     var f = el('form', 'form reply');
     f.appendChild(nameField(f));
     var ta = el('textarea', 'text');
-    ta.rows = 2; ta.maxLength = 1000; ta.placeholder = 'Reply'; ta.dir = 'auto';
+    ta.rows = 2; ta.maxLength = 1000; ta.placeholder = T('reply'); ta.dir = 'auto';
+    ta.setAttribute('aria-label', T('reply'));
     f.appendChild(ta);
     var row = el('div', 'actions');
-    row.appendChild(el('span', 'hint', 'Ctrl + Enter to send'));
-    var go = el('button', 'primary', 'Reply');
+    row.appendChild(el('span', 'hint', T('replyHint')));
+    var go = el('button', 'primary', T('reply'));
     go.type = 'submit';
     row.appendChild(go);
     f.appendChild(row);
@@ -1108,17 +1134,15 @@
     compose.textContent = '';
     var f = el('form', 'form');
     var head = el('div', 'bubble-head');
-    head.appendChild(el('b', null, 'New comment'));
-    var x2 = el('button', 'x', '×');
-    x2.type = 'button'; x2.title = 'Cancel (Esc)';
-    x2.onclick = closeComposer;
-    head.appendChild(x2);
+    head.appendChild(el('b', null, T('newComment')));
+    head.appendChild(closeButton(T('cancelEsc'), closeComposer));
     f.appendChild(head);
     if (composer.where) f.appendChild(el('div', 'where', composer.where));
     if (pick) f.appendChild(el('div', 'quote', '“' + composer.anchor.quote + '”'));
     f.appendChild(nameField(f));
     var ta = el('textarea', 'text');
-    ta.rows = 3; ta.maxLength = 1000; ta.placeholder = 'Write a comment'; ta.dir = 'auto';
+    ta.rows = 3; ta.maxLength = 1000; ta.placeholder = T('write'); ta.dir = 'auto';
+    ta.setAttribute('aria-label', T('write'));
     f.appendChild(ta);
     var sw = null, to = null;
     if (pick && pick.text.length <= 500) {
@@ -1135,8 +1159,8 @@
       f.appendChild(to);
     }
     var row = el('div', 'actions');
-    row.appendChild(el('span', 'hint', 'Ctrl + Enter to post'));
-    var go = el('button', 'primary', 'Post');
+    row.appendChild(el('span', 'hint', T('postHint')));
+    var go = el('button', 'primary', T('post'));
     go.type = 'submit';
     row.appendChild(go);
     f.appendChild(row);
@@ -1299,7 +1323,7 @@
     tx.dir = 'auto';
     peek.appendChild(tx);
     if (t.replies.length)
-      peek.appendChild(el('div', 'meta', t.replies.length + (t.replies.length === 1 ? ' reply' : ' replies')));
+      peek.appendChild(el('div', 'meta', count(t.replies.length)));
     peek.hidden = false;
     var r = node.getBoundingClientRect();
     placeNear(peek, r.right, r.top);
@@ -1343,7 +1367,7 @@
         schedule(1900);
       } else {
         bubble._placed = false;
-        renderBubble('This part is not on the page any more, or the page changed since. The comment is below.');
+        renderBubble(T('gonePart'));
         schedule(100);
       }
     });
@@ -1402,7 +1426,7 @@
     if (on) selBtn.hidden = true;
     banner.hidden = !on;
     addBtn.classList.toggle('on', on);
-    addBtn.querySelector('span').textContent = on ? 'Cancel' : 'Comment';
+    addBtn.querySelector('span').textContent = T(on ? 'cancel' : 'comment');
     document.documentElement.style.cursor = on ? 'crosshair' : '';
     if (on) { pausePage(); closeThread(); drawCatchers(); }
     else { hoverBox.style.display = 'none'; catchers.textContent = ''; hoverEl = null; }
@@ -1484,7 +1508,7 @@
       e.stopImmediatePropagation();
     }
   }
-  function confirmDrop() { return window.confirm('Discard this comment?'); }
+  function confirmDrop() { return window.confirm(T('dropAsk')); }
 
   // ---------------------------------------------------------------- wiring
   $('.fab-list').onclick = function () {

@@ -394,3 +394,38 @@ def test_api_does_not_answer(tab, tmp_path):
     p.click('.fab-list')
     p.click('[data-k=copyAll]')
     assert 'Still here' in p.wait('window.copied')
+
+
+WORDS = '[q(".fab-list span").textContent, q(".fab-add span").textContent]'
+
+
+@pytest.mark.parametrize('html_lang,attr,browser_lang,want', [
+    ('', '', 'en-US', 'en'), ('', '', 'id-ID', 'id'), ('id', '', 'en-US', 'id'),
+    ('en', '', 'id-ID', 'en'), ('en', 'id', 'en-US', 'id'), ('id', 'en', 'id-ID', 'en'), ('fr', '', 'id-ID', 'en')])
+def test_language(tab, tmp_path, html_lang, attr, browser_lang, want):
+    page = tmp_path / 'lang.html'
+    html = PAGE.replace('<html>', '<html lang="%s">' % html_lang) if html_lang else PAGE
+    page.write_text(html, encoding='utf-8')
+    cli('add', page, '--inline', cwd=tmp_path)
+    if attr:
+        text = page.read_text(encoding='utf-8')
+        page.write_text(text.replace('data-artifact-comments-client', 'data-artifact-comments-client data-ac-lang="%s"' % attr, 1),
+                        encoding='utf-8')
+    tab.call('Page.addScriptToEvaluateOnNewDocument',
+             source='Object.defineProperty(navigator, "language", {get: () => "%s"})' % browser_lang)
+    p = Page(tab, page.as_uri()).open(clear=True)
+    assert p.ui(WORDS) == (['Komentar', 'Komentari'] if want == 'id' else ['Comments', 'Comment'])
+
+
+def test_indonesian_flow(make):
+    p = make(PAGE.replace('<html>', '<html lang="id">'))
+    p.pin('#budget', 'Cukup?', name='Mira')
+    p.fill('.bubble textarea', 'Cukup')
+    p.click('.bubble button[type=submit]')
+    p.saved('Cukup')
+    p.see('q(".bubble .mark").textContent === "Tandai beres" && q(".bubble .when").textContent === "baru saja"')
+    p.click('.fab-list')
+    p.see('q(".panel-head b").textContent === "Komentar (1)" && q(".row .meta").textContent === "1 balasan"')
+    left = p.ui('[...r.querySelectorAll(".layer button, .layer .hint, .layer a")].map(n => n.textContent).join(" | ")')
+    for english in ('Comment', 'Reply', 'Delete', 'Close', "What's new", 'Hide pins', 'Ctrl + Enter to'):
+        assert english not in left.replace('Komentar', ''), left
