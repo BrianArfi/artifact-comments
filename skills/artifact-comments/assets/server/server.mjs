@@ -44,6 +44,7 @@ const CLIENT_JS = path.resolve(HERE, '..', 'artifact-comments.js');
 
 // ---------------------------------------------------------------- contract
 // Keep this block identical in meaning to functions/api/comments.js.
+const VERSION = '2.0.0';
 const MAX_PER_SLUG = 1000;
 const MAX_BODY_BYTES = 8192;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -63,13 +64,20 @@ function frac(v) {
 
 function cleanAnchor(a) {
   if (!a || typeof a !== 'object') return null;
-  return {
+  const out = {
     sel: clean(a.sel, 400),
     text: clean(a.text, 120),
     tag: clean(a.tag, 20).toLowerCase().replace(/[^a-z0-9-]/g, ''),
     fx: frac(a.fx),
     fy: frac(a.fy),
   };
+  // 2.0: selected words, and their offset in the element's text.
+  const quote = clean(a.quote, 200);
+  if (quote) {
+    out.quote = quote;
+    if (typeof a.at === 'number' && Number.isFinite(a.at)) out.at = Math.min(10000000, Math.max(0, Math.floor(a.at)));
+  }
+  return out;
 }
 
 // Page state is whatever the page's adapter returns. Kept opaque, only size-capped.
@@ -77,6 +85,67 @@ function cleanState(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
   const txt = JSON.stringify(s);
   return txt.length <= 600 ? JSON.parse(txt) : null;
+}
+
+// 2.0: mark is "done" or "open" on a reply; suggest is {from, to}. Anything else is refused.
+// Returns the fields to add to the record, or an error string.
+function extras(body, parent) {
+  const out = {};
+  if (body.mark != null) {
+    if ((body.mark !== 'done' && body.mark !== 'open') || !parent) return 'bad mark';
+    out.mark = body.mark;
+  }
+  if (body.suggest != null) {
+    const s = body.suggest;
+    if (typeof s !== 'object' || typeof s.from !== 'string' || typeof s.to !== 'string') return 'bad suggest';
+    const re = /[\u0000-\u0009\u000b-\u001f\u007f]/g;
+    const from = s.from.replace(re, ' ');
+    const to = s.to.replace(re, ' ');
+    if (!from.trim() || from.length > 500 || to.length > 500) return 'bad suggest';
+    out.suggest = { from, to };
+  }
+  return out;
+}
+
+// One message per new comment, in a shape Slack, Discord, Teams and plain
+// receivers accept. Only https:, or http: on this machine.
+function webhookAllowed(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
+  } catch (e) {
+    return false;
+  }
+}
+
+// The page the comment was made on, without its query (it can hold the owner key).
+function pageUrl(referer, origin) {
+  for (const [value, whole] of [[referer, true], [origin, false]]) {
+    try {
+      const u = new URL(value);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin + (whole ? u.pathname : '/');
+    } catch (e) {}
+  }
+  return '';
+}
+
+function webhookMessage(slug, c, page) {
+  const safe = (s) => String(s).replace(/</g, '\u2039').replace(/>/g, '\u203a');
+  let text = `New ${c.parent ? 'reply' : 'comment'} on ${slug} by ${safe(c.name)}: ${safe(c.text)}`;
+  if (c.suggest) text += `\nCHANGE "${safe(c.suggest.from)}" -> "${safe(c.suggest.to)}"`;
+  if (page) text += `\n${page}#ac-${c.parent || c.id}`;
+  text = text.slice(0, 1900);
+  return { text, content: text, allowed_mentions: { parse: [] } };
+}
+
+function notify(url, slug, c, page) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(webhookMessage(slug, c, page)),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
 }
 
 function newKey() {
@@ -100,6 +169,7 @@ const { values: opt } = parseArgs({
     static: { type: 'string' },
     'allow-origin': { type: 'string', multiple: true },
     token: { type: 'string' },
+    webhook: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -112,11 +182,17 @@ if (opt.help) {
   --db FILE           SQLite file (default comments.db)
   --static DIR        also serve a folder of pages, with clean URLs (/demo -> demo.html)
   --allow-origin O    let pages on origin O call the API (repeat, comma list, or *)
-  --token T           enable the owner endpoints (or set ARTIFACT_COMMENTS_TOKEN)`);
+  --token T           enable the owner endpoints (or set ARTIFACT_COMMENTS_TOKEN)
+  --webhook URL       post each new comment there (or set ARTIFACT_COMMENTS_WEBHOOK)`);
   process.exit(0);
 }
 
 const TOKEN = opt.token || process.env.ARTIFACT_COMMENTS_TOKEN || '';
+const WEBHOOK = opt.webhook || process.env.ARTIFACT_COMMENTS_WEBHOOK || '';
+if (WEBHOOK && !webhookAllowed(WEBHOOK)) {
+  console.error('--webhook must be an https: address, or http: on localhost');
+  process.exit(2);
+}
 const ORIGINS = [...(opt['allow-origin'] || []), process.env.ALLOWED_ORIGINS || '']
   .flatMap((s) => s.split(',')).map((s) => s.trim()).filter(Boolean);
 const STATIC_DIR = opt.static ? path.resolve(opt.static) : null;
@@ -264,6 +340,9 @@ async function postComment(req, res, cors) {
     if (!ID_RE.test(parent)) return send(res, 400, { error: 'bad parent' }, cors);
   }
 
+  const more = extras(body, parent);
+  if (typeof more === 'string') return send(res, 400, { error: more }, cors);
+
   const out = tx(() => {
     if (q.count.get(slug).n >= MAX_PER_SLUG) return { status: 429, data: { error: 'comment limit reached for this page' } };
     // Replies are one level deep, as in Figma: a reply to a reply joins the
@@ -282,11 +361,15 @@ async function postComment(req, res, cors) {
       anchor: parent ? null : cleanAnchor(body.anchor),
       state: parent ? null : cleanState(body.state),
       at: new Date().toISOString(),
+      ...more,
     };
     const key = newKey();
     q.insert.run(slug, c.id, c.parent, c.at, JSON.stringify(c), sha256(key));
     return { status: 200, data: { comment: c, key } };
   });
+  if (WEBHOOK && out.status === 200) {
+    notify(WEBHOOK, slug, out.data.comment, pageUrl(req.headers.referer, req.headers.origin));
+  }
   return send(res, out.status, out.data, cors);
 }
 
@@ -414,6 +497,9 @@ async function handle(req, res) {
       return res.end();
     }
     if (req.method === 'GET') {
+      if (url.searchParams.get('info')) {
+        return send(res, 200, { info: { version: VERSION, owner: !!TOKEN, webhook: !!WEBHOOK } }, cors);
+      }
       const slug = url.searchParams.get('slug') || '';
       if (!SLUG_RE.test(slug)) return send(res, 400, { error: 'bad slug' }, cors);
       return send(res, 200, { comments: getComments(slug) }, cors);

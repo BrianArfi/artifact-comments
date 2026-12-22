@@ -38,12 +38,16 @@
 // to a comma-separated list of origins (or "*") whose pages may call this
 // endpoint. Unset, the endpoint answers same-origin pages only.
 //
+// Set WEBHOOK_URL (https) to get one message per new comment.
+// GET /api/comments?info=1 -> {"info":{"version","owner","webhook"}}
+//
 // CONTRACT: server/node/server.mjs implements the same HTTP contract and the
 // same validation (SLUG_RE, ID_RE, caps, clean, frac, cleanAnchor, cleanState,
 // one-hop reply flattening). A change to one must be made in the other, and
 // tests/e2e_test.py runs the same suite against both. This file stays a single
 // self-contained module: publishers copy it on its own.
 
+const VERSION = '2.0.0';
 const MAX_PER_SLUG = 1000;
 const MAX_BODY_BYTES = 8192;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -106,13 +110,20 @@ function frac(v) {
 
 function cleanAnchor(a) {
   if (!a || typeof a !== 'object') return null;
-  return {
+  const out = {
     sel: clean(a.sel, 400),
     text: clean(a.text, 120),
     tag: clean(a.tag, 20).toLowerCase().replace(/[^a-z0-9-]/g, ''),
     fx: frac(a.fx),
     fy: frac(a.fy),
   };
+  // 2.0: selected words, and their offset in the element's text.
+  const quote = clean(a.quote, 200);
+  if (quote) {
+    out.quote = quote;
+    if (typeof a.at === 'number' && Number.isFinite(a.at)) out.at = Math.min(10000000, Math.max(0, Math.floor(a.at)));
+  }
+  return out;
 }
 
 // Page state is whatever the page's adapter returns (a screen index, a slide,
@@ -121,6 +132,67 @@ function cleanState(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
   const txt = JSON.stringify(s);
   return txt.length <= 600 ? JSON.parse(txt) : null;
+}
+
+// 2.0: mark is "done" or "open" on a reply; suggest is {from, to}. Anything else is refused.
+// Returns the fields to add to the record, or an error string.
+function extras(body, parent) {
+  const out = {};
+  if (body.mark != null) {
+    if ((body.mark !== 'done' && body.mark !== 'open') || !parent) return 'bad mark';
+    out.mark = body.mark;
+  }
+  if (body.suggest != null) {
+    const s = body.suggest;
+    if (typeof s !== 'object' || typeof s.from !== 'string' || typeof s.to !== 'string') return 'bad suggest';
+    const re = /[\u0000-\u0009\u000b-\u001f\u007f]/g;
+    const from = s.from.replace(re, ' ');
+    const to = s.to.replace(re, ' ');
+    if (!from.trim() || from.length > 500 || to.length > 500) return 'bad suggest';
+    out.suggest = { from, to };
+  }
+  return out;
+}
+
+// One message per new comment, in a shape Slack, Discord, Teams and plain
+// receivers accept. Only https:, or http: on this machine.
+function webhookAllowed(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
+  } catch (e) {
+    return false;
+  }
+}
+
+// The page the comment was made on, without its query (it can hold the owner key).
+function pageUrl(referer, origin) {
+  for (const [value, whole] of [[referer, true], [origin, false]]) {
+    try {
+      const u = new URL(value);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin + (whole ? u.pathname : '/');
+    } catch (e) {}
+  }
+  return '';
+}
+
+function webhookMessage(slug, c, page) {
+  const safe = (s) => String(s).replace(/</g, '\u2039').replace(/>/g, '\u203a');
+  let text = `New ${c.parent ? 'reply' : 'comment'} on ${slug} by ${safe(c.name)}: ${safe(c.text)}`;
+  if (c.suggest) text += `\nCHANGE "${safe(c.suggest.from)}" -> "${safe(c.suggest.to)}"`;
+  if (page) text += `\n${page}#ac-${c.parent || c.id}`;
+  text = text.slice(0, 1900);
+  return { text, content: text, allowed_mentions: { parse: [] } };
+}
+
+function notify(url, slug, c, page) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(webhookMessage(slug, c, page)),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
 }
 
 async function readArray(env, key) {
@@ -244,6 +316,10 @@ export async function onRequest(context) {
   const url = new URL(request.url);
 
   if (request.method === 'GET') {
+    if (url.searchParams.get('info')) {
+      const hook = !!env.WEBHOOK_URL && webhookAllowed(env.WEBHOOK_URL);
+      return reply({ info: { version: VERSION, owner: !!env.OWNER_KEY, webhook: hook } });
+    }
     const slug = url.searchParams.get('slug') || '';
     if (!SLUG_RE.test(slug)) return reply({ error: 'bad slug' }, 400);
     return reply({ comments: await readArray(env, `comments:${slug}`) });
@@ -279,6 +355,9 @@ export async function onRequest(context) {
       if (p && p.parent) parent = p.parent;
     }
 
+    const more = extras(body, parent);
+    if (typeof more === 'string') return reply({ error: more }, 400);
+
     const c = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       parent,
@@ -288,6 +367,7 @@ export async function onRequest(context) {
       anchor: parent ? null : cleanAnchor(body.anchor),
       state: parent ? null : cleanState(body.state),
       at: new Date().toISOString(),
+      ...more,
     };
     const key = newKey();
     await env.COMMENTS.put(`k:${slug}:${c.id}`, await sha256(key));
@@ -297,6 +377,12 @@ export async function onRequest(context) {
     } catch (e) {
       // The comment is already safe in its own key; the next POST or
       // `comments_cli.py repair` folds it into the summary.
+    }
+    // Sent after the answer: a slow or broken receiver never costs the reader.
+    const hook = env.WEBHOOK_URL;
+    if (hook && webhookAllowed(hook)) {
+      const sent = notify(hook, slug, c, pageUrl(request.headers.get('referer'), request.headers.get('origin')));
+      if (context.waitUntil) context.waitUntil(sent);
     }
     return reply({ comment: c, key });
   }
