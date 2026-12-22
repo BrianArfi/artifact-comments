@@ -83,7 +83,7 @@ next: comments.py done N "what changed" (or reply N "text")
 
 ## Measured
 
-A made-up page with 12 threads (18 comments), on one computer. Tokens are characters divided by 4.
+A made-up page with 12 threads (18 comments), on one computer. Tokens are characters divided by 4. Repeat it with `python tests/bench_tokens.py`.
 
 | | 1.1.0 | 2.0.0 |
 | :--- | :--- | :--- |
