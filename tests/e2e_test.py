@@ -2,7 +2,8 @@
 """End-to-end tests for artifact-comments, in a real browser against a real
 backend. Nothing touches the cloud. The same suite runs on either backend:
 
-  wrangler  the Cloudflare Pages Function on a local KV (wrangler pages dev)
+  cloudflare  the Cloudflare Pages Function on a local KV (wrangler pages dev; alias wrangler)
+  python      `comments.py open` on the site folder
   node      the self-hosted server (server/node/server.mjs) on a fresh SQLite file
 
   pip install playwright && python -m playwright install chromium
@@ -65,7 +66,7 @@ class Server:
     """
 
     def __init__(self, pages=None, backend='wrangler', allow_origin=None, token='e2e-owner-token'):
-        if backend not in ('wrangler', 'node'):
+        if backend not in ('wrangler', 'node', 'python'):
             raise ValueError(f'unknown backend {backend!r}')
         self.pages = pages or {}   # slug -> path of an extra html page to serve
         self.backend = backend
@@ -104,6 +105,11 @@ class Server:
             cmd = [npx, '--yes', 'wrangler@4', 'pages', 'dev', 'site', '--kv=COMMENTS',
                    '--binding', f'ALLOWED_ORIGINS={self.allow_origin}', f'OWNER_KEY={self.token}',
                    '--port', str(self.port), '--ip', '127.0.0.1', '--persist-to', 'state']
+        elif self.backend == 'python':
+            os.makedirs(os.path.join(self.dir, 'state'))
+            cmd = [sys.executable, os.path.join(SKILL, 'scripts', 'comments.py'), 'open', site,
+                   '--port', str(self.port), '--db', os.path.join(self.dir, 'state', 'comments.db'),
+                   '--allow-origin', self.allow_origin, '--token', self.token]
         else:
             node = shutil.which('node') or shutil.which('node.exe')
             if not node:
@@ -603,7 +609,7 @@ async def suite(srv, c, headed=False):
     code, out = srv.cli('list', '--base', srv.base, '--slug', 'api-test', '--title', 'api-test=API test')
     c.ok('CLI: list --base --slug reads a page through the public API',
          code == 0 and 'API test' in out and 'reply to reply' in out, out[-400:])
-    if srv.backend == 'node':
+    if srv.backend in ('node', 'python'):
         cli_node(srv, c)
     else:
         print('  SKIP  CLI owner round trip: on this backend delete and restore go through the'
@@ -730,10 +736,11 @@ def run(backend, headed=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--headed', action='store_true')
-    ap.add_argument('--backend', choices=('wrangler', 'node', 'both'), default='wrangler')
+    ap.add_argument('--backend', choices=('cloudflare', 'wrangler', 'node', 'python', 'both'),
+                    default='cloudflare')
     a = ap.parse_args()
     code = 0
-    for b in (['wrangler', 'node'] if a.backend == 'both' else [a.backend]):
+    for b in (['wrangler', 'node'] if a.backend == 'both' else ['wrangler' if a.backend == 'cloudflare' else a.backend]):
         print(f'\n=== {b} ===')
         code |= run(b, a.headed).summary()
     return code
