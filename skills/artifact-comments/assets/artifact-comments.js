@@ -59,6 +59,10 @@
   var server = [];          // comments as the server last returned them
   var mine = {};            // id -> comment I posted this session (covers a stale read)
   var pending = loadPending(); // not yet accepted by the server
+  // File mode: no server. Comments stay in this browser until they are sent back.
+  var FILE = API === 'off' || (location.protocol === 'file:' && !/^https?:/i.test(API));
+  var LOCAL_KEY = 'artifact-comments:local:' + SLUG, GONE_KEY = 'artifact-comments:deleted:' + SLUG;
+  var local = [], removed = {}, unsaved = false, offline = false, snapshot = null;
   var threads = [];         // derived: [{root, replies, n}]
   var picking = false;
   var panelOpen = false;
@@ -85,6 +89,11 @@
       suggestSwitch: 'Suggest new text', newText: 'New text', suggestText: 'Suggested a change', remove: '(delete these words)',
       placeChanged: 'place changed', movedNote: 'The page changed here. This is the closest place.',
       copyLink: 'Copy link', copied: 'Copied.', copyFail: 'Select the text below and copy it.',
+      fileNote: 'Only you can see these. Send them back when you are done.',
+      offNote: 'The comment server does not answer. What you write is kept in this browser. You can send it yourself:',
+      unsavedNote: 'This browser cannot keep comments. Copy or save them before you close the page.',
+      copyAll: 'Copy all', saveFile: 'Save file', saveData: 'Save data (JSON)',
+      sumHead: 'Comments on {n}', on: ', on ', change: 'change', to: 'to',
       noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open'
     },
     id: {
@@ -94,6 +103,11 @@
       suggestSwitch: 'Usul teks pengganti', newText: 'Teks baru', suggestText: 'Usul ganti teks', remove: '(hapus kata ini)',
       placeChanged: 'tempatnya berubah', movedNote: 'Bagian ini sudah berubah. Ini tempat yang paling dekat.',
       copyLink: 'Salin link', copied: 'Sudah disalin.', copyFail: 'Blok teks di bawah, lalu salin.',
+      fileNote: 'Cuma kamu yang bisa lihat komentar ini. Kalau sudah selesai, kirim balik ke pembuat halaman.',
+      offNote: 'Server komentar belum bisa dihubungi. Tulisanmu tersimpan di browser ini, bisa dikirim sendiri:',
+      unsavedNote: 'Browser ini tidak bisa menyimpan komentar. Salin atau simpan dulu sebelum halaman ditutup.',
+      copyAll: 'Salin semua', saveFile: 'Simpan file', saveData: 'Simpan data (JSON)',
+      sumHead: 'Komentar di {n}', on: ', di bagian ', change: 'ganti', to: 'jadi',
       noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres'
     }
   };
@@ -195,10 +209,12 @@
   // ---------------------------------------------------------------- network
   function refresh() {
     lastFetch = Date.now();
+    if (FILE) return Promise.resolve();
     return fetch(API + '?slug=' + encodeURIComponent(SLUG), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (!d || !Array.isArray(d.comments)) return;
+        if (!d || !Array.isArray(d.comments)) return setOffline(true);
+        setOffline(false);
         var sig = JSON.stringify(d.comments);
         if (sig === lastSig && !Object.keys(mine).length) return; // nothing new: no re-render
         lastSig = sig;
@@ -213,7 +229,12 @@
         });
         changed();
       })
-      .catch(function () {});
+      .catch(function () { setOffline(true); });
+  }
+  function setOffline(v) {
+    if (offline === v) return;
+    offline = v;
+    renderPanel();
   }
 
   function send(c) {
@@ -259,6 +280,7 @@
   }
 
   function queue(c) {
+    if (FILE) return keep(c);
     c.id = 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     c.at = new Date().toISOString();
     pending.push(c);
@@ -267,12 +289,144 @@
     return c.id;
   }
 
+  // ---------------------------------------------------------------- file mode and export
+  function record(c) {
+    var clean = function (id) { return id && String(id).replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 24); };
+    var r = { id: clean(c.id), parent: clean(c.parent) || null, name: c.name, text: c.text, where: c.where || '',
+              anchor: c.parent ? null : c.anchor, state: c.parent ? null : c.state || null, at: c.at };
+    if (r.anchor && !r.anchor.quote) r.anchor = { sel: r.anchor.sel, text: r.anchor.text, tag: r.anchor.tag, fx: r.anchor.fx, fy: r.anchor.fy };
+    if (c.mark) r.mark = c.mark;
+    if (c.suggest) r.suggest = c.suggest;
+    return r;
+  }
+  function dataBlock() {
+    var node = document.getElementById('artifact-comments-data');
+    try { var d = JSON.parse(node.textContent); return Array.isArray(d.comments) ? d.comments : []; } catch (e) { return []; }
+  }
+  // The comments saved inside the page, plus the ones written here.
+  function loadFile() {
+    var stored = loadJson(LOCAL_KEY, []), byId = {};
+    if (!unsaved) { local = Array.isArray(stored) ? stored : []; removed = loadJson(GONE_KEY, {}); }
+    dataBlock().concat(local).forEach(function (c) { if (c && c.id && !removed[c.id] && !removed[c.parent]) byId[c.id] = c; });
+    server = Object.keys(byId).map(function (k) { return byId[k]; });
+  }
+  function storeFile() {
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
+      localStorage.setItem(GONE_KEY, JSON.stringify(removed));
+    } catch (e) { unsaved = true; panelOpen = true; }
+    loadFile();
+    changed();
+  }
+  function keep(c) {
+    c.id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 24);
+    c.at = new Date().toISOString();
+    local.push(record(c));
+    keys[c.id] = 1;
+    saveKeys();
+    setTimeout(storeFile, 0);
+    server.push(local[local.length - 1]);
+    return c.id;
+  }
+
+  function payload() {
+    return { format: 'artifact-comments', version: 1, slug: SLUG, title: document.title,
+             page: decodeURIComponent(location.pathname.split('/').pop() || 'index.html'),
+             exported: new Date().toISOString(), comments: allComments().map(record) };
+  }
+  function base64(text) {
+    var bytes = new TextEncoder().encode(text), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  // Text a person can read in a chat; the last line carries the data for `import`.
+  function summary() {
+    var out = [T('sumHead', SLUG) + ' (' + threads.length + ')'];
+    threads.forEach(function (t) {
+      var said = t.root.anchor.quote || t.root.anchor.text;
+      out.push(t.n + '. ' + (t.root.where || '') + (said ? T('on') + '"' + said.slice(0, 80) + '"' : '') +
+               (isDone(t) ? ' [' + T('done') + ']' : ''));
+      [t.root].concat(t.replies).forEach(function (c) {
+        out.push('   ' + c.name + ': ' + c.text.replace(/\n/g, '\n     '));
+        if (c.suggest) out.push('     ' + T('change') + ' "' + c.suggest.from + '" ' + T('to') + ' "' + c.suggest.to + '"');
+      });
+    });
+    return out.join('\n') + '\n\nac-data:1:' + base64(JSON.stringify(payload())) + ':end\n';
+  }
+  function download(name, type, text) {
+    var a = el('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
+    a.hidden = true;
+    root.querySelector('.layer').appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  // A copy of this page with the comments inside.
+  function pageCopy() {
+    var doc = (snapshot || document.documentElement).cloneNode(true);
+    Array.prototype.forEach.call(doc.querySelectorAll('artifact-comments,style[data-artifact-comments]'), function (n) { n.remove(); });
+    if (doc.style.cursor === 'crosshair') doc.style.cursor = '';
+    var data = doc.querySelector('#artifact-comments-data');
+    if (!data) {
+      data = document.createElement('script');
+      data.type = 'application/json';
+      data.id = 'artifact-comments-data';
+      var client = doc.querySelector('script[data-artifact-comments-client],script[src*="artifact-comments"]');
+      if (client) client.parentNode.insertBefore(data, client);
+      else (doc.querySelector('body') || doc).appendChild(data);
+    }
+    data.textContent = JSON.stringify(payload()).replace(/</g, '\\u003c');
+    var head = doc.querySelector('head');
+    if (head && !head.querySelector('meta[charset]')) {
+      var meta = document.createElement('meta');
+      meta.setAttribute('charset', 'utf-8');
+      head.insertBefore(meta, head.firstChild);
+    }
+    return '<!doctype html>\n' + doc.outerHTML + '\n';
+  }
+  function fileName(ext) {
+    var base = payload().page.replace(/\.[a-z0-9]+$/i, '').replace(/(-comments)+$/, '') || SLUG;
+    return base + '-comments.' + ext;
+  }
+  function shareBox() {
+    var box = el('div', 'share');
+    var status = el('div', 'share-status');
+    status.setAttribute('role', 'status');
+    box.appendChild(el('p', null, T(unsaved ? 'unsavedNote' : FILE ? 'fileNote' : 'offNote')));
+    var row = el('div', 'share-actions');
+    [['copyAll', function () {
+      copyText(summary(), function (msg, show) {
+        status.textContent = msg;
+        if (show) { var ta = el('textarea', 'text'); ta.value = show; ta.rows = 4; status.appendChild(ta); ta.select(); }
+      });
+    }], ['saveFile', function () { download(fileName('html'), 'text/html;charset=utf-8', pageCopy()); }],
+     ['saveData', function () { download(fileName('json'), 'application/json', JSON.stringify(payload(), null, 1)); }]
+    ].forEach(function (a, i) {
+      var b = el('button', i ? 'mark' : 'primary', T(a[0]));
+      b.type = 'button';
+      b.setAttribute('data-k', a[0]);
+      b.onclick = a[1];
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    box.appendChild(status);
+    return box;
+  }
+
   // Delete a saved comment (a top comment takes its replies with it), or drop
   // an unsent one from this browser.
   function canDelete(c) { return !/^tmp-/.test(c.id) && !!(ownerKey || keys[c.id]); }
   function remove(c) {
     var t = !c.parent && threadById(c.id), n = t ? t.replies.length : 0;
     if (!window.confirm(n ? 'Delete this comment and its ' + n + (n === 1 ? ' reply?' : ' replies?') : 'Delete this comment?')) return;
+    if (FILE) {
+      removed[c.id] = 1;
+      local = local.filter(function (r) { return r.id !== c.id && r.parent !== c.id; });
+      if (openId === c.id) closeThread();
+      storeFile();
+      return;
+    }
     var headers = { 'content-type': 'application/json' };
     if (ownerKey) headers.authorization = 'Bearer ' + ownerKey;
     fetch(API, { method: 'DELETE', headers: headers, body: JSON.stringify({ slug: SLUG, id: c.id, key: keys[c.id] || '' }) })
@@ -749,6 +903,7 @@
     tools.appendChild(eye); tools.appendChild(x);
     head.appendChild(tools);
     panel.appendChild(head);
+    if (FILE || offline || unsaved) panel.appendChild(shareBox());
     if (threads.length) panel.appendChild(filterBar());
     if (!threads.length) {
       panel.appendChild(el('p', 'empty',
@@ -1394,6 +1549,8 @@
   }
 
   function start() {
+    var copy = function () { snapshot = document.documentElement.cloneNode(true); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', copy); else copy();
     mount();
     shield();
     new MutationObserver(function (list) {
@@ -1401,6 +1558,12 @@
       if (threads.length || picking || composer) schedule(700, true); // nothing on screen, nothing to redraw
     }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     pending.forEach(function (c) { if (c.status === 'sending') c.status = 'failed'; });
+    if (FILE) {
+      pending = [];
+      loadFile();
+      window.addEventListener('storage', function (e) { if (e.key === LOCAL_KEY) { loadFile(); changed(); } });
+      window.addEventListener('beforeunload', function (e) { if (unsaved && local.length) { e.preventDefault(); e.returnValue = ''; } });
+    }
     changed();
     refresh().then(retryFailed);
   }
@@ -1487,6 +1650,9 @@
       '.pin.is-done{background:#57606a}',
       '.selbtn{position:fixed;pointer-events:auto;box-shadow:0 3px 12px rgba(0,0,0,.28)}',
       '.sug{font-size:13px;margin-top:4px;overflow-wrap:anywhere}.sug del{color:#b42318}.sug ins{color:#1c6e4f;text-decoration:none;background:#e7f2ed}',
+      '.share{padding:8px 12px;border-bottom:1px solid #eef0f2;background:#fff8e6;font-size:12px}.share p{margin:0 0 6px}',
+      '.share-actions{display:flex;flex-wrap:wrap;gap:6px}.share .primary{padding:3px 10px;font-size:12px}',
+      '.copybox{position:fixed;left:-9999px;top:0;pointer-events:auto}',
       '.switch{font-size:12px;display:flex;align-items:center;gap:4px}',
       '@media print{.layer{display:none}}'
     ].join('\n') + (POSITION === 'left' ? '\n.panel{right:auto;left:18px}' : '');
