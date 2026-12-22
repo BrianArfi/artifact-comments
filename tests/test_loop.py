@@ -19,7 +19,7 @@ def run(cwd, *args, code=0):
                        capture_output=True, encoding='utf-8', timeout=60)
     assert p.returncode == code, p.stdout + p.stderr
     assert 'Traceback' not in p.stderr
-    return p.stdout if code == 0 else p.stderr
+    return p.stdout if code == 0 else p.stderr + p.stdout
 
 
 def make(tmp_path):
