@@ -84,7 +84,8 @@ def test_markdown_and_json(tmp_path):
     (tmp_path / 'note.md').write_bytes(b'It is fast *and*\nsmall.\n')
     assert 'changed 1 of 1' in run(tmp_path, 'apply', 'note.md')
     assert (tmp_path / 'note.md').read_bytes() == b'It is small.\n'
-    assert 'needs an .html' in run(tmp_path, 'apply', '.artifact-comments/state.json.js', code=1)
+    (tmp_path / 'app.js').write_text('let a = 1', 'utf-8')
+    assert 'needs an .html' in run(tmp_path, 'apply', 'app.js', code=1)
 
 
 def test_several_pages_need_a_slug(tmp_path):

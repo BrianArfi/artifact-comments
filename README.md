@@ -88,7 +88,7 @@ A made-up page with 12 threads (18 comments), on one computer. Tokens are charac
 | | 1.1.0 | 2.0.0 |
 | :--- | :--- | :--- |
 | The agent reads the open comments | 728 tokens | 510 tokens, with the words each comment points at |
-| The agent looks again and nothing is new | 728 tokens | 7 tokens |
+| The agent looks again (`todo --new`) and nothing is new | 728 tokens | 7 tokens |
 | From a file to a page with working comments | a deployed site or a Node server first | one command, 1.1 s |
 
 ## How it works
@@ -137,7 +137,7 @@ Pages with the old script tag and old comments keep working. Files moved: see th
 
 ## Related skills
 
-- [deck-visuals](https://github.com/BrianArfi/deck-visuals): write about 100 short lines, get a slide deck that shows ideas as pictures
+- [deck-visuals](https://github.com/BrianArfi/deck-visuals): write a short text file (74 lines for nine slides), get a deck that shows ideas as pictures
 - [ai-prototype-kit](https://github.com/BrianArfi/ai-prototype-kit): describe screens in plain text, get a clickable prototype or a page to share
 - [animated-readme](https://github.com/BrianArfi/animated-readme): a README people get in ten seconds, with GIFs rendered from HTML
 - [gdoc-surgical](https://github.com/BrianArfi/gdoc-surgical): edit a live Google Doc without wiping other people's edits

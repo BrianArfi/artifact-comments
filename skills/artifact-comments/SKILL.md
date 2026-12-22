@@ -12,10 +12,12 @@ Pinned comments on an HTML page, read and answered from the terminal. `SKILL_DIR
 Do it in one go. `CLI=SKILL_DIR/scripts/comments.py`.
 
 1. `python CLI open page.html` (also a folder, or the address of a running app). It keeps running: start it in the background and give the user the printed address. Readers press `c` or **Comment**, or select words to suggest others.
-2. `python CLI todo` in the page's folder (elsewhere: `todo page.html`). Do not read the database or the HTML for comments.
+2. `python CLI todo` in the page's folder. Do not read the database or the HTML for comments.
 3. `python CLI apply page.html` makes the suggested text changes and marks them done. It names those it could not place.
-4. Edit the source for the rest, then `python CLI done 1 3 "what changed"`. To ask or decline: `python CLI reply 4 "text"`.
+4. Edit the source for the rest, then `python CLI done 1 3 "what changed"`. To ask or decline: `python CLI reply 4 "text"`. Text goes in one pair of quotes.
 5. Tell the user what changed and what is still open.
+
+From another folder, name the page last: `todo docs/page.html`, `done 1 3 "what changed" docs/page.html`.
 
 ## What `todo` prints
 

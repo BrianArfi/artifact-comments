@@ -95,6 +95,49 @@ def test_store_found_below_and_by_target(tmp_path):
     assert 'plan: 3 open' in run(tmp_path, 'todo', 'site')
 
 
+def test_page_named_from_another_folder(tmp_path):
+    site, other = tmp_path / 'my site', tmp_path / 'other'
+    site.mkdir()
+    other.mkdir()
+    seed(site)
+    (site / 'plan.html').write_text('<h1>Plan</h1>', 'utf-8')
+    page = '../my site/plan.html'
+    out = run(other, 'todo', page)
+    assert 'next: comments.py done N "what changed" "%s" (or' % page in out
+    assert run(other, 'done', '1', 'fixed', page) == 'done 1\n'
+    assert run(other, 'done', page, '2') == 'done 2\n'
+    assert run(other, 'reply', '3', '--reply', 'which cell?', page) == 'replied to 3\n'
+    assert '4 comments' not in run(other, 'export', 'json', page, '--out', '-')
+    s = store.Store(site / '.artifact-comments' / 'comments.db')
+    texts = [c['text'] for c in s.get('plan') if c['name'] == 'Assistant']
+    s.close()
+    assert texts == ['Done: fixed', 'Done', 'which cell?']  # the page is never part of the text
+    assert not (other / '.artifact-comments').exists()
+    # in its own folder no hint is needed; a sentence may end with a file name
+    assert 'next: comments.py done N "what changed" (or' in run(site, 'todo', 'plan.html')
+    assert run(site, 'reply', '3', 'see', 'row', 'four', 'in', 'plan.html') == 'replied to 3\n'
+
+
+def test_missing_page_is_said_and_changes_nothing(tmp_path):
+    seed(tmp_path)
+    run(tmp_path, 'todo')
+    for words in (('todo', 'nope.html'), ('apply', 'nope.html'), ('done', '1', 'fixed', 'nope.html'),
+                  ('reply', 'nope.html', '1', 'why?')):
+        assert 'no such file: nope.html' in run(tmp_path, *words, code=1)
+    assert '3 open, 0 done' in run(tmp_path, 'todo')
+
+
+def test_import_lands_where_todo_looks(tmp_path):
+    work, downloads = tmp_path / 'work', tmp_path / 'downloads'
+    work.mkdir()
+    downloads.mkdir()
+    doc = {'format': 'artifact-comments', 'version': 1, 'slug': 'relay', 'comments': [record('aaaaaaaa1', 'one')]}
+    (downloads / 'back.json').write_text(json.dumps(doc), 'utf-8')
+    assert 'next: comments.py todo\n' in run(work, 'import', '../downloads/back.json')
+    assert 'relay: 1 open' in run(work, 'todo')
+    assert not (downloads / '.artifact-comments').exists()
+
+
 def test_twenty_comments_are_cheap(tmp_path):
     s = make(tmp_path)
     for i in range(25):
