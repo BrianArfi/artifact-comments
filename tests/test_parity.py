@@ -22,7 +22,7 @@ def anchored(**anchor):
 
 # (name, body). A string is sent as it is. "$top" and "$reply" are earlier ids.
 BODIES = [
-    ('top', post(where='Slide 4', anchor={'sel': '#p', 'text': '$4', 'tag': 'p', 'fx': 0.25, 'fy': '0.75'},
+    ('top', post(where='Slide 4', anchor={'sel': '#p', 'text': '$4', 'tag': 'p', 'fx': 0.25, 'fy': '0.75', 'quote': '$4', 'pre': ' only ', 'post': 'x' * 60},
                  state={'slide': 4, 'ratio': 1.0, 'open': [True, None]})),
     ('reply', post(parent='$top', name='Sam', text='agree', anchor={'sel': 'x'}, state={'a': 1})),
     ('reply to reply', post(parent='$reply', text='me too')),

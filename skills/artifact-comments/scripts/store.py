@@ -151,6 +151,10 @@ def clean_anchor(a):
     quote = clean(d.get('quote'), 200)
     if quote:
         out['quote'] = quote
+        for side in ('pre', 'post'):   # a few characters around the quote
+            near = clean(d.get(side), 40)
+            if near:
+                out[side] = near
         at = d.get('at')
         if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at):
             out['at'] = int(min(10000000, max(0, math.floor(at))))

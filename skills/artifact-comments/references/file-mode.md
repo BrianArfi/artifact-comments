@@ -48,7 +48,7 @@ A comment is the same record the API returns.
 - `at`: ISO 8601 time. `parent`: `null` for a top comment, else the id of a top comment.
 - `mark` (only on a reply): `"done"` or `"open"`, with a readable `text` such as `Done: changed in v2`.
 - `suggest`: `{"from": "...", "to": "..."}`, each up to 500 characters. `to` may be empty (delete the words).
-- `anchor.quote` (up to 200) and `anchor.at` (offset of the quote in the element's text) are optional.
+- `anchor.quote` (up to 200) and `anchor.at` (offset of the quote in the element's text) are optional. So are `anchor.pre` and `anchor.post` (up to 40 each): the characters before and after the quote, without white space. The client uses them to find the words again when the page changed.
 
 ## The text (Copy all)
 

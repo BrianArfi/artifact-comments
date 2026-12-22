@@ -79,12 +79,16 @@
       comments: 'Comments', comment: 'Comment', cancel: 'Cancel', close: 'Close', reply: 'Reply', post: 'Post',
       open: 'Open', done: 'Done', all: 'All', markDone: 'Mark as done', reopen: 'Reopen',
       doneText: 'Done', reopenText: 'Reopened', nameFirst: 'Write your name first.',
+      suggestSwitch: 'Suggest new text', newText: 'New text', suggestText: 'Suggested a change', remove: '(delete these words)',
+      placeChanged: 'place changed', movedNote: 'The page changed here. This is the closest place.',
       noneOpen: 'No open comments.', noneDone: 'Nothing is marked done yet.', openCount: '{n} open'
     },
     id: {
       comments: 'Komentar', comment: 'Komentari', cancel: 'Batal', close: 'Tutup', reply: 'Balas', post: 'Kirim',
       open: 'Belum beres', done: 'Beres', all: 'Semua', markDone: 'Tandai beres', reopen: 'Buka lagi',
       doneText: 'Sudah beres', reopenText: 'Dibuka lagi', nameFirst: 'Isi nama dulu, ya.',
+      suggestSwitch: 'Usul teks pengganti', newText: 'Teks baru', suggestText: 'Usul ganti teks', remove: '(hapus kata ini)',
+      placeChanged: 'tempatnya berubah', movedNote: 'Bagian ini sudah berubah. Ini tempat yang paling dekat.',
       noneOpen: 'Semua komentar sudah beres.', noneDone: 'Belum ada yang ditandai beres.', openCount: '{n} belum beres'
     }
   };
@@ -131,7 +135,8 @@
       at: c.at || new Date().toISOString(),
       where: c.where || c.ctx || '',
       anchor: { sel: a.sel || c.sel || '', text: a.text || '', tag: a.tag || '',
-                fx: num(a.fx, 0.5), fy: num(a.fy, 0.5) },
+                fx: num(a.fx, 0.5), fy: num(a.fy, 0.5), quote: a.quote || '', at: a.at, pre: a.pre || '', post: a.post || '' },
+      suggest: c.suggest && typeof c.suggest.from === 'string' ? c.suggest : null,
       state: c.state || (c.flow ? { flow: c.flow } : null),
       mark: c.mark === 'done' || c.mark === 'open' ? c.mark : null,
       status: c.status || null
@@ -218,6 +223,7 @@
     var body = { slug: SLUG, parent: c.parent, name: c.name, text: c.text,
                  where: c.where, anchor: c.anchor, state: c.state };
     if (c.mark) body.mark = c.mark;
+    if (c.suggest) body.suggest = c.suggest;
     return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' },
                         body: JSON.stringify(body) })
       .then(function (r) {
@@ -349,6 +355,134 @@
     return null;
   }
 
+  // ---------------------------------------------------------------- selected words
+  // All text of the page without white space, with the node and offset of every
+  // character. White space differs between a selection and the source, so it is
+  // left out on both sides. Built once per page change.
+  var index = null;
+  function textIndex() {
+    if (index) return index;
+    var str = [], nodes = [], offs = [], n;
+    var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while ((n = walk.nextNode())) {
+      if (n.parentElement && n.parentElement.closest('script,style,noscript,template,textarea')) continue;
+      var v = n.nodeValue;
+      for (var i = 0; i < v.length; i++) if (!/\s/.test(v[i])) { str.push(v[i]); nodes.push(n); offs.push(i); }
+    }
+    index = { str: str.join(''), nodes: nodes, offs: offs, found: {} };
+    return index;
+  }
+  function bare(s) { return String(s || '').replace(/\s+/g, ''); }
+  // The quoted words as a Range, or null. Best match first: the words around the
+  // quote, then the commented element, then the closest position.
+  function findQuote(c) {
+    var ix = textIndex(), a = c.anchor;
+    if (ix.found[c.id] !== undefined) return ix.found[c.id];
+    var q = bare(a.quote), pre = bare(a.pre), post = bare(a.post), el = null, best = -1, top = -1e9, count = 0, ctxBest = 0, inBest = false;
+    try { el = a.sel ? document.querySelector(a.sel) : null; } catch (e) {}
+    var want = -1;
+    if (el && typeof a.at === 'number') {
+      for (var k = 0; k < ix.nodes.length; k++) if (el.contains(ix.nodes[k])) { want = k + bare(el.textContent.slice(0, a.at)).length; break; }
+    }
+    for (var i = q ? ix.str.indexOf(q) : -1; i !== -1 && count < 500; i = ix.str.indexOf(q, i + 1)) {
+      count++;
+      var m = 0, p = 0;
+      while (m < pre.length && ix.str[i - 1 - m] === pre[pre.length - 1 - m]) m++;
+      while (p < post.length && ix.str[i + q.length + p] === post[p]) p++;
+      var inside = !!el && el.contains(ix.nodes[i]);
+      var score = (m + p) * 2 + (inside ? 1 : 0) - (want >= 0 ? Math.abs(i - want) / 1e7 : 0);
+      if (score > top) { top = score; best = i; ctxBest = m + p; inBest = inside; }
+    }
+    // a short or repeated word far from its old home, with nothing around it matching, is not the same place
+    if (best >= 0 && !inBest && ctxBest < Math.min(6, pre.length + post.length) && (count > 1 || q.length < 8)) best = -1;
+    var range = null;
+    if (best >= 0) {
+      range = document.createRange();
+      range.setStart(ix.nodes[best], ix.offs[best]);
+      range.setEnd(ix.nodes[best + q.length - 1], ix.offs[best + q.length - 1] + 1);
+    }
+    return (ix.found[c.id] = range);
+  }
+  // Where a comment is now: its element, the quoted words, and whether the
+  // original place is gone.
+  function place(c) {
+    if (onItsState(c) === false) return { el: null, range: null, moved: false };
+    if (!c.anchor.quote) return { el: anchorEl(c), range: null, moved: !c.state && !resolve(c.anchor, true) };
+    var range = findQuote(c);
+    if (range) return { el: range.startContainer.parentElement, range: range, moved: false };
+    return { el: resolve(c.anchor, true) || resolve(c.anchor, false), range: null, moved: true };
+  }
+  var highlightCss = false;
+  function paint(plain, on) {
+    if (!window.CSS || !CSS.highlights || !window.Highlight) return;
+    if (!highlightCss && (plain.length || on.length)) {
+      highlightCss = true;
+      var rules = '::highlight(artifact-comments){background-color:rgba(255,196,0,.32)}::highlight(artifact-comments-on){background-color:rgba(255,196,0,.62)}';
+      try {
+        var sheet = new CSSStyleSheet();
+        sheet.replaceSync(rules);
+        document.adoptedStyleSheets = Array.prototype.concat.call([], Array.from(document.adoptedStyleSheets), sheet);
+      } catch (e) {
+        var st = el('style', null, rules);
+        st.setAttribute('data-artifact-comments', '');
+        document.head.appendChild(st);
+      }
+    }
+    [['artifact-comments', plain], ['artifact-comments-on', on]].forEach(function (p) {
+      if (!p[1].length) return CSS.highlights.delete(p[0]);
+      var h = new Highlight();
+      p[1].forEach(function (r) { h.add(r); });
+      CSS.highlights.set(p[0], h);
+    });
+  }
+
+  // The selection, when it is words of the page (not of a field or of our UI).
+  function pageSelection() {
+    var s = window.getSelection && window.getSelection();
+    if (!s || !s.rangeCount || s.isCollapsed) return null;
+    var range = s.getRangeAt(0), node = range.commonAncestorContainer;
+    var owner = node.nodeType === 1 ? node : node.parentElement;
+    if (!owner || !document.body.contains(owner) || owner.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return null;
+    var text = s.toString().replace(/\s+/g, ' ').trim();
+    var rects = range.getClientRects();
+    if (!text || !rects.length) return null;
+    return { el: owner, range: range.cloneRange(), text: text, rect: rects[rects.length - 1] };
+  }
+  function quoteAnchor(anchor, pick) {
+    anchor.quote = pick.text.slice(0, 200);
+    var before = document.createRange();
+    before.selectNodeContents(pick.el);
+    before.setEnd(pick.range.startContainer, pick.range.startOffset);
+    anchor.at = before.toString().length;
+    var ix = textIndex(), lo = 0, hi = ix.nodes.length;
+    while (lo < hi) {                      // first character inside the selection
+      var mid = (lo + hi) >> 1;
+      if (pick.range.comparePoint(ix.nodes[mid], ix.offs[mid]) < 0) lo = mid + 1; else hi = mid;
+    }
+    var end = lo + bare(anchor.quote).length;
+    anchor.pre = ix.str.slice(Math.max(0, lo - 24), lo);
+    anchor.post = ix.str.slice(end, end + 24);
+  }
+  var picked = null;
+  function offerSelection() {
+    picked = picking || composer ? null : pageSelection();
+    selBtn.hidden = !picked;
+    if (!picked) return;
+    var r = picked.rect;
+    selBtn.style.left = Math.max(8, Math.min(innerWidth - selBtn.offsetWidth - 8, r.right - selBtn.offsetWidth / 2)) + 'px';
+    selBtn.style.top = Math.max(8, Math.min(innerHeight - selBtn.offsetHeight - 70, r.bottom + 8)) + 'px';
+  }
+  function commentOnSelection() {
+    var p = picked || pageSelection();
+    if (!p) return false;
+    selBtn.hidden = true;
+    picked = null;
+    closeThread();
+    pausePage();
+    openComposer(p.el, p.rect.right, p.rect.top + p.rect.height / 2, p);
+    return true;
+  }
+
   // The on-screen point of an anchor, or null when the part is not visible:
   // not rendered, scrolled out of its scroll box, or outside the viewport.
   // Is the page showing the state this comment was left in? true, false, or
@@ -370,11 +504,16 @@
     return e;
   }
 
-  function pointOf(anchor, el) {
+  function pointOf(anchor, el, range) {
     if (!el || !el.getBoundingClientRect) return null;
     var r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return null;
     var x = r.left + anchor.fx * r.width, y = r.top + anchor.fy * r.height;
+    if (range) {                 // on quoted words: the pin sits at the end of the first line
+      var line = range.getClientRects()[0];
+      if (!line) return null;
+      x = line.right; y = line.top + 4;
+    }
     for (var p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
       var cs = styleOf(p);
       if (cs.display === 'none' || cs.visibility === 'hidden') return null;
@@ -431,11 +570,12 @@
     '  <div class="bubble" hidden></div>' +
     '  <div class="compose" hidden></div>' +
     '  <div class="peek" hidden></div>' +
+    '  <button class="selbtn primary" type="button" hidden></button>' +
     '</div>';
   var $ = function (s) { return root.querySelector(s); };
   var pinsEl = $('.pins'), hoverBox = $('.hover'), flashBox = $('.flash'), banner = $('.banner'),
       bubble = $('.bubble'), compose = $('.compose'), panel = $('.panel'), peek = $('.peek'),
-      catchers = $('.catchers'), countEl = $('.count'), addBtn = $('.fab-add');
+      catchers = $('.catchers'), countEl = $('.count'), addBtn = $('.fab-add'), selBtn = $('.selbtn');
 
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
@@ -444,6 +584,7 @@
   // ---------------------------------------------------------------- render
   function changed() {
     rebuildThreads();
+    if (index) index.found = {};
     countEl.textContent = openCount();
     countEl.title = T('openCount', openCount());
     if (openId && !threadById(openId)) openId = null;
@@ -502,6 +643,7 @@
     var t = el('div', 'txt', c.text);
     t.dir = 'auto';
     m.appendChild(t);
+    if (c.suggest) m.appendChild(suggestNode(c.suggest));
     var st = statusLine(c);
     if (st) m.appendChild(st);
     return m;
@@ -539,6 +681,15 @@
     f._name.hidden = false;
     f.querySelector('.as').hidden = true;
     f._name.focus();
+  }
+
+  function suggestNode(s) {
+    var d = el('div', 'sug');
+    d.dir = 'auto';
+    d.appendChild(el('del', null, s.from));
+    d.appendChild(document.createTextNode(' → '));
+    d.appendChild(el('ins', null, s.to || T('remove')));
+    return d;
   }
 
   function renderPanel() {
@@ -587,7 +738,9 @@
       var tx = el('div', 'txt clamp', t.root.text);
       tx.dir = 'auto';
       row.appendChild(tx);
+      if (t.root.suggest) row.appendChild(suggestNode(t.root.suggest));
       var foot = [];
+      if (place(t.root).moved) foot.push(T('placeChanged'));
       if (isDone(t)) foot.push('✓ ' + T('done'));
       if (t.replies.length) foot.push(t.replies.length + (t.replies.length === 1 ? ' reply' : ' replies'));
       if (t.root.status === 'failed' || t.replies.some(function (r) { return r.status === 'failed'; }))
@@ -664,8 +817,9 @@
     bubble.querySelector('.num').textContent = String(t.n);
     bubble.querySelector('.where').textContent = t.root.where || '';
     var q = bubble.querySelector('.quote');
-    q.textContent = t.root.anchor.text ? '“' + t.root.anchor.text + '”' : '';
-    q.hidden = !t.root.anchor.text;
+    var said = t.root.anchor.quote || t.root.anchor.text;
+    q.textContent = said ? '“' + said + '”' : '';
+    q.hidden = !said;
     q.dir = 'auto';
     var n = bubble.querySelector('.note');
     if (note !== undefined) { n.textContent = note || ''; n.hidden = !note; }
@@ -743,7 +897,7 @@
     });
   }
 
-  function openComposer(target, x, y) {
+  function openComposer(target, x, y, pick) {
     var r = target.getBoundingClientRect();
     composer = {
       anchor: {
@@ -753,6 +907,7 @@
       },
       where: whereFor(target), state: stateNow(), el: target
     };
+    if (pick) quoteAnchor(composer.anchor, pick);
     compose.textContent = '';
     var f = el('form', 'form');
     var head = el('div', 'bubble-head');
@@ -763,10 +918,25 @@
     head.appendChild(x2);
     f.appendChild(head);
     if (composer.where) f.appendChild(el('div', 'where', composer.where));
+    if (pick) f.appendChild(el('div', 'quote', '“' + composer.anchor.quote + '”'));
     f.appendChild(nameField(f));
     var ta = el('textarea', 'text');
     ta.rows = 3; ta.maxLength = 1000; ta.placeholder = 'Write a comment'; ta.dir = 'auto';
     f.appendChild(ta);
+    var sw = null, to = null;
+    if (pick && pick.text.length <= 500) {
+      var label = el('label', 'switch');
+      sw = el('input');
+      sw.type = 'checkbox';
+      label.appendChild(sw);
+      label.appendChild(document.createTextNode(' ' + T('suggestSwitch')));
+      to = el('textarea', 'text suggest-to');
+      to.rows = 2; to.maxLength = 500; to.value = to.defaultValue = pick.text; to.hidden = true; to.dir = 'auto';
+      to.setAttribute('aria-label', T('newText'));
+      sw.onchange = function () { to.hidden = !sw.checked; if (sw.checked) { to.focus(); to.select(); } };
+      f.appendChild(label);
+      f.appendChild(to);
+    }
     var row = el('div', 'actions');
     row.appendChild(el('span', 'hint', 'Ctrl + Enter to post'));
     var go = el('button', 'primary', 'Post');
@@ -776,14 +946,15 @@
     f.onsubmit = function (e) {
       e.preventDefault();
       var name = f._name.value.trim(), text = ta.value.trim();
-      if (!name) { f._name.hidden = false; f.querySelector('.as').hidden = true; f._name.focus(); return; }
-      if (!text) { ta.focus(); return; }
+      if (!name) { askName(f); return; }
+      var change = sw && sw.checked && to.value.trim() !== pick.text ? { from: pick.text, to: to.value.trim() } : null;
+      if (!text && !change) { (sw && sw.checked ? to : ta).focus(); return; }
       setName(name);
       var c = composer;
-      var id = queue({ parent: null, name: name, text: text, where: c.where,
-                       anchor: { sel: c.anchor.sel, text: c.anchor.text, tag: c.anchor.tag,
-                                 fx: c.anchor.fx, fy: c.anchor.fy },
-                       state: c.state });
+      var id = queue({ parent: null, name: name, text: text || T('suggestText'), where: c.where,
+                       anchor: c.anchor, state: c.state, suggest: change });
+      var sel = window.getSelection && window.getSelection();
+      if (pick && sel) sel.removeAllRanges();
       closeComposer();
       setPicking(false);
       openId = id;
@@ -809,7 +980,9 @@
   function composerDirty() {
     if (!composer) return false;
     var ta = compose.querySelector('textarea'), nm = compose.querySelector('input.name');
-    return !!((ta && ta.value.trim()) || (nm && !nm.hidden && nm.value.trim() && nm.value.trim() !== getName()));
+    var to = compose.querySelector('.suggest-to');
+    return !!((ta && ta.value.trim()) || (to && !to.hidden && to.value !== to.defaultValue) ||
+              (nm && !nm.hidden && nm.value.trim() && nm.value.trim() !== getName()));
   }
 
   // Beside (x, y), inside the viewport, and never over the Comment buttons:
@@ -861,9 +1034,11 @@
     try { drawPinsNow(); } finally { styleCache = null; }
   }
   function drawPinsNow() {
-    var seen = {};
+    var seen = {}, plain = [], lit = [];
     threads.forEach(function (t) {
-      var id = t.root.id, p = pinsHidden || !pinShown(t) ? null : pointOf(t.root.anchor, anchorEl(t.root));
+      var id = t.root.id, at = pinsHidden || !pinShown(t) ? null : place(t.root);
+      if (at && at.range) (id === openId ? lit : plain).push(at.range);
+      var p = at && pointOf(t.root.anchor, at.el, at.range);
       var node = pinNodes[id];
       if (!p) { if (node) node.style.display = 'none'; return; }
       if (!node) {
@@ -885,6 +1060,7 @@
       node.style.top = Math.round(p.y) + 'px';
       seen[id] = true;
     });
+    paint(plain, lit);
     Object.keys(pinNodes).forEach(function (id) {
       if (!seen[id] && !threadById(id)) { pinNodes[id].remove(); delete pinNodes[id]; }
     });
@@ -966,7 +1142,7 @@
         try { found.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (e) { found.scrollIntoView(); }
         flashEl = found; flashUntil = Date.now() + 1800;
         bubble._placed = false;
-        renderBubble('');
+        renderBubble(place(t.root).moved ? T('movedNote') : '');
         schedule(1900);
       } else {
         bubble._placed = false;
@@ -986,7 +1162,8 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function visibleEl(c, strict) {
     if (onItsState(c) === false) return null;
-    var e = resolve(c.anchor, strict);
+    var p = c.anchor.quote && place(c);
+    var e = !p ? resolve(c.anchor, strict) : strict && p.moved ? null : p.el;
     return e && e.getBoundingClientRect && (e.getBoundingClientRect().width || e.getBoundingClientRect().height) ? e : null;
   }
 
@@ -1025,6 +1202,7 @@
   // ---------------------------------------------------------------- pick mode
   function setPicking(on) {
     picking = on;
+    if (on) selBtn.hidden = true;
     banner.hidden = !on;
     addBtn.classList.toggle('on', on);
     addBtn.querySelector('span').textContent = on ? 'Cancel' : 'Comment';
@@ -1117,7 +1295,16 @@
     renderPanel();
     if (panelOpen && Date.now() - lastFetch > 5000) refresh();
   };
+  selBtn.textContent = T('comment');
+  selBtn.onmousedown = addBtn.onmousedown = function (e) { e.preventDefault(); };   // keep the selection
+  selBtn.onclick = commentOnSelection;
+  var selTimer = 0;
+  document.addEventListener('selectionchange', function () {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(offerSelection, 180);
+  });
   addBtn.onclick = function () {
+    if (!picking && !composer && commentOnSelection()) return;
     if (composer && composerDirty() && !confirmDrop()) return;
     closeComposer();
     setPicking(!picking);
@@ -1163,7 +1350,8 @@
   function start() {
     mount();
     shield();
-    new MutationObserver(function () {
+    new MutationObserver(function (list) {
+      if (list.some(function (m) { return m.type !== 'attributes'; })) index = null;
       if (threads.length || picking || composer) schedule(700, true); // nothing on screen, nothing to redraw
     }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     pending.forEach(function (c) { if (c.status === 'sending') c.status = 'failed'; });
@@ -1251,6 +1439,9 @@
       '.thread-tools{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}',
       '.mark{border:1px solid #d0d7de;background:#fff;border-radius:8px;padding:3px 10px;font-size:12px}.mark:hover{background:#f6f8fa}',
       '.pin.is-done{background:#57606a}',
+      '.selbtn{position:fixed;pointer-events:auto;box-shadow:0 3px 12px rgba(0,0,0,.28)}',
+      '.sug{font-size:13px;margin-top:4px;overflow-wrap:anywhere}.sug del{color:#b42318}.sug ins{color:#1c6e4f;text-decoration:none;background:#e7f2ed}',
+      '.switch{font-size:12px;display:flex;align-items:center;gap:4px}',
       '@media print{.layer{display:none}}'
     ].join('\n') + (POSITION === 'left' ? '\n.panel{right:auto;left:18px}' : '');
   }

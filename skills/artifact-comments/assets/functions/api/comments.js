@@ -121,6 +121,10 @@ function cleanAnchor(a) {
   const quote = clean(a.quote, 200);
   if (quote) {
     out.quote = quote;
+    for (const side of ['pre', 'post']) {   // a few characters around the quote
+      const near = clean(a[side], 40);
+      if (near) out[side] = near;
+    }
     if (typeof a.at === 'number' && Number.isFinite(a.at)) out.at = Math.min(10000000, Math.max(0, Math.floor(a.at)));
   }
   return out;
