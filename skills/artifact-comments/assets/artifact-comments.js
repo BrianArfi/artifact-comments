@@ -1222,8 +1222,12 @@
 		left = Math.max(lo, Math.min(left, hi - w));
 		var fab = root.querySelector('.fab').getBoundingClientRect();
 		var overFab = left < fab.right + m && left + w > fab.left - m;
-		var floor = overFab ? fab.top - m : innerHeight - m;
-		var top = Math.max(m, Math.min(y - 24, floor - h));
+		var floor = overFab ? fab.top - m : innerHeight - m, top = y - 24;
+		if (left < x) {                    // it would cover the words before the pin: under their line, or above it
+			if (y + 56 + h <= floor) top = y + 56;
+			else if (y - 12 - h >= m) top = y - 12 - h;
+		}
+		top = Math.max(m, Math.min(top, floor - h));
 		box.style.left = left + 'px';
 		box.style.top = top + 'px';
 	}
@@ -1367,11 +1371,16 @@
 		renderPanel();
 		focusOn(bubble);
 		schedule(400);
-		if (!jump) return;
+		var small = media('(max-width:640px)');
+		if (!jump && !small) return;
 		locate(t.root).then(function (found) {
 			if (openId !== id) return;
+			if (found && !jump) {              // a tap on a pin: scroll only when the sheet covers the words
+				var r = found.getBoundingClientRect();
+				if (r.top > 0 && r.bottom < innerHeight * .38) return;
+			}
 			if (found) {
-				try { found.scrollIntoView({ block: media('(max-width:640px)') ? 'start' : 'center', inline: 'nearest',
+				try { found.scrollIntoView({ block: small ? 'start' : 'center', inline: 'nearest',
 					behavior: media('(prefers-reduced-motion:reduce)') ? 'instant' : 'smooth' }); } catch (e) { found.scrollIntoView(); }
 				flashEl = found; flashUntil = Date.now() + 1800;
 				bubble._placed = false;

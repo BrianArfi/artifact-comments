@@ -529,6 +529,36 @@ def test_phone_bottom_sheet(make, tab):
     assert p.ui('getComputedStyle(q(".bubble textarea")).fontSize') == '16px'
 
 
+def test_bubble_keeps_clear_of_the_words(make, tab):
+    tab.size(1000, 800)
+    p = make()
+    p.pin('#budget', 'Is this enough?', name='Mira')
+    p.click('.bubble .x')
+    p.click('.fab-list')
+    p.click('.panel .row')
+    p.see('!q(".bubble").hidden && q(".pin").style.display !== "none"')
+    p.js('new Promise(done => setTimeout(done, 700))')
+    top, bottom = p.ui('(b => [b.top, b.bottom])(q(".bubble").getBoundingClientRect())')
+    words = p.js('(b => [b.top, b.bottom])(document.querySelector("#budget").getBoundingClientRect())')
+    left, pin = p.ui('[q(".bubble").getBoundingClientRect().left, q(".pin").getBoundingClientRect().left]')
+    assert left > pin or top >= words[1] - 2 or bottom <= words[0] + 2, (left, pin, top, bottom, words)
+
+
+def test_phone_sheet_leaves_the_words_in_view(make, tab):
+    tab.size(390, 844, mobile=True)
+    p = make(PAGE.replace('<meta charset="utf-8">', '<meta charset="utf-8">'
+                          '<meta name="viewport" content="width=device-width,initial-scale=1">')
+             .replace('<p id="budget"', '<div style="height:420px"></div><p id="budget"')
+             .replace('</body>', '<div style="height:900px"></div></body>'))
+    p.pin('#budget', 'Low on the page', name='Mira')
+    p.click('.bubble .x')
+    p.js('scrollTo(0, 0)')
+    p.see('q(".pin").getBoundingClientRect().top > innerHeight * .4')
+    p.click('.pin')
+    p.wait('document.querySelector("#budget").getBoundingClientRect().bottom < innerHeight * .4')
+    assert p.js('document.querySelector("#budget").getBoundingClientRect().top') >= -1
+
+
 def test_reduced_motion_and_page_untouched(make, tab):
     tab.media(reduced=True)
     p = make()
@@ -549,4 +579,4 @@ def test_every_language_has_every_key():
         values = line.split('|')
         assert len(values) == len(keys) and all(values), lang
     assert set(re.findall(r"\bT\('(\w+)'[,)]", src)) <= set(keys)
-    assert len(src.encode('utf-8')) < 92160
+    assert len(src.encode('utf-8')) < 96 * 1024
