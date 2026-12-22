@@ -7,7 +7,7 @@ For anyone who shares AI-built HTML pages (Claude artifacts, v0 or Lovable expor
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-green.svg)](CHANGELOG.md)
 
-![Animated hero, "Feedback, pinned to the spot." First, scribbled screenshots from Dina, Maya and Sam pile up over a proposal page with "lead with this one?", "is the number real??" and "which button? the top left one?". They are swept away, three numbered pins pop onto the exact parts of the page, and the thread opens with Dina's question and Sam's reply. The page and the thread are real screenshots of the client; the chat cards and the pin animation are an illustration](docs/hero.gif)
+![A proposal page with numbered comment pins. The thread on pin 1 is open with Dina's suggested change, then a reply from Sam appears in the same thread.](docs/hero.gif)
 
 ## The problem
 
@@ -79,7 +79,7 @@ next: comments.py done N "what changed" (or reply N "text")
 
 `comments.py` is `skills/artifact-comments/scripts/comments.py`.
 
-![Illustration of before and after. Left, "Before": a team chat with Dina's and Maya's scribbled screenshots, Sam asking "which button? the top left one?" and you promising to copy a DM reply later. A slider wipes across to "After": the same proposal page with three numbered pins and an open thread under the first one. The page on the right is a real screenshot of the client](docs/before-after.gif)
+![Dina selects the words We drop the tour and suggests No product tour. The list shows three comments. The agent runs comments.py todo, then comments.py apply, which changes the words on the page and marks that thread done.](docs/demo.gif)
 
 ## Measured
 
@@ -97,8 +97,6 @@ A made-up page with 12 threads (18 comments), on one computer. Tokens are charac
 2. **Readers comment.** They press **Comment** or `c`, or select words and suggest others. They type a name once.
 3. **The agent reads** the open threads with `todo`, changes the page (`apply` for suggested words), then answers with `reply` and `done`.
 4. **Readers see it.** Replies and done marks show under each pin.
-
-![Illustration of the flow in five cards that draw in one by one, with a lime dot moving along each arrow: 1 Add one script tag, 2 Readers click a part and a pin lands, 3 Others reply in one thread, 4 Saved on your backend (Cloudflare Pages + KV, or Node 22.13+ + SQLite), 5 You read and moderate with comments_cli.py. A side note lists what you do not need: reviewer accounts, npm packages or a build step, a third-party comment service](docs/how-it-works.gif)
 
 The labels come in `en id es pt fr de ja ar`: set by `data-ac-lang`, then the page's language, then the browser, else English. `data-keys="off"` turns off the `c` key. The interface draws inside a Shadow DOM, so your CSS and the comments do not disturb each other.
 
