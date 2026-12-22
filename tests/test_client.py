@@ -1,6 +1,7 @@
 # python-ok: public skill, runs on strangers' machines with no build step; plugin directories reject binaries
 """The browser client, driven on a real page. Skipped when no Chrome, Edge or Chromium is installed."""
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -401,7 +402,7 @@ WORDS = '[q(".fab-list span").textContent, q(".fab-add span").textContent]'
 
 @pytest.mark.parametrize('html_lang,attr,browser_lang,want', [
     ('', '', 'en-US', 'en'), ('', '', 'id-ID', 'id'), ('id', '', 'en-US', 'id'),
-    ('en', '', 'id-ID', 'en'), ('en', 'id', 'en-US', 'id'), ('id', 'en', 'id-ID', 'en'), ('fr', '', 'id-ID', 'en')])
+    ('en', '', 'id-ID', 'en'), ('en', 'id', 'en-US', 'id'), ('id', 'en', 'id-ID', 'en'), ('fr', '', 'id-ID', 'fr'), ('nl', '', 'id-ID', 'en'), ('', '', 'ar-EG', 'ar')])
 def test_language(tab, tmp_path, html_lang, attr, browser_lang, want):
     page = tmp_path / 'lang.html'
     html = PAGE.replace('<html>', '<html lang="%s">' % html_lang) if html_lang else PAGE
@@ -414,7 +415,9 @@ def test_language(tab, tmp_path, html_lang, attr, browser_lang, want):
     tab.call('Page.addScriptToEvaluateOnNewDocument',
              source='Object.defineProperty(navigator, "language", {get: () => "%s"})' % browser_lang)
     p = Page(tab, page.as_uri()).open(clear=True)
-    assert p.ui(WORDS) == (['Komentar', 'Komentari'] if want == 'id' else ['Comments', 'Comment'])
+    assert p.ui(WORDS) == {'id': ['Komentar', 'Komentari'], 'en': ['Comments', 'Comment'],
+                           'fr': ['Commentaires', 'Commenter'], 'ar': ['التعليقات', 'تعليق']}[want]
+    assert p.ui('getComputedStyle(q(".layer")).direction') == ('rtl' if want == 'ar' else 'ltr')
 
 
 def test_indonesian_flow(make):
@@ -535,3 +538,15 @@ def test_reduced_motion_and_page_untouched(make, tab):
     p.pin('#budget', 'Calm', name='Mira')
     assert p.ui('[...r.querySelectorAll(".layer *")].every(n => { const s = getComputedStyle(n);'
                 ' return s.animationName === "none" && /^0s/.test(s.transitionDuration); })')
+
+
+def test_every_language_has_every_key():
+    src = (SCRIPTS.parent / 'assets' / 'artifact-comments.js').read_text(encoding='utf-8')
+    keys = ''.join(re.findall(r"'([^']*)'", re.search(r"var KEYS = \((.*?)\)\.split", src, re.S)[1])).split()
+    table = dict(re.findall(r'^\s*(\w\w): "(.*)",?$', re.search(r'var STR = \{(.*?)\n\t\};', src, re.S)[1], re.M))
+    assert sorted(table) == ['ar', 'de', 'en', 'es', 'fr', 'id', 'ja', 'pt']
+    for lang, line in table.items():
+        values = line.split('|')
+        assert len(values) == len(keys) and all(values), lang
+    assert set(re.findall(r"\bT\('(\w+)'[,)]", src)) <= set(keys)
+    assert len(src.encode('utf-8')) < 92160
